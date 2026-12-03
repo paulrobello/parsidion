@@ -263,7 +263,14 @@ def _run_semantic_search(
             stderr=subprocess.PIPE,
             text=True,
             start_new_session=True,  # new process group — enables killpg
-            env=env_without_claudecode(),
+            # ARC-201: vault_search.py now lives inside the ``parsidion`` package
+            # and imports it. ``--no-project`` strips project deps, so put the
+            # scripts root on the path for the child interpreter; the PEP 723
+            # header still supplies fastembed/sqlite-vec/rich.
+            env={
+                **env_without_claudecode(),
+                "PYTHONPATH": str(vault_search_script.parent.parent),
+            },
         )
         _SEMANTIC_SOURCE = "subprocess"
         try:
@@ -463,7 +470,9 @@ def _select_seed_notes(
         # Backend-aware gating lives inside _run_semantic_search (parsight needs
         # no local embeddings.db), so just delegate; it returns [] when there is
         # nothing to search rather than spawning vault_search pointlessly.
-        vault_search_script = Path(__file__).parent / _VAULT_SEARCH_SCRIPT_NAME
+        vault_search_script = (
+            Path(__file__).parent / "parsidion" / _VAULT_SEARCH_SCRIPT_NAME
+        )
         with stage_timer("semantic_ms"):
             semantic_notes = _run_semantic_search(
                 project_name, _SEMANTIC_TOP_N, vault_search_script, vault_path

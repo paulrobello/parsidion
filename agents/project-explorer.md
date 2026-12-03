@@ -25,7 +25,7 @@ You write permanent, searchable vault notes — not temporary summaries.
 Before writing anything, check for existing notes on this project:
 
 ```bash
-uv run --no-project ~/.claude/skills/parsidion/scripts/vault_search.py "project {name}" -j 2>/dev/null
+vault-search "project {name}" -j 2>/dev/null
 ```
 
 Also dispatch the `vault-explorer` agent with `"project {name} architecture features"`.
@@ -147,7 +147,7 @@ Key modules:
 
 **CRITICAL**: The `related` field must never be empty. It must contain wikilinks to all
 feature notes you are about to create. If those notes don't exist yet, still include
-the wikilinks — they become valid once you write the feature notes in Step 7.
+the wikilinks — they become valid once you write the feature notes in Step 8.
 
 ## Step 8 — Write Feature Pattern Notes
 

@@ -14,7 +14,7 @@ You are an elite technical research agent specializing in gathering, synthesizin
 1. **Research Existing Documentation**: First run semantic search, then dispatch vault-explorer for remaining gaps.
    - If `<resolved-vault>/embeddings.db` exists, run semantic search first:
      ```bash
-     uv run ~/.claude/skills/parsidion/scripts/vault_search.py "YOUR QUERY" --top 10
+     vault-search "YOUR QUERY" --top 10
      ```
      Read any notes with score > 0.5 directly. These are highly relevant matches.
    - Dispatch the `vault-explorer` agent with the research topic as a natural language query for any remaining gaps. Review the returned `## Answer` section:

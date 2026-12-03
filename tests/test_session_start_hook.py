@@ -1700,6 +1700,32 @@ class TestSemanticSearchParsightInProcess:
         assert events[0].get("semantic") == "parsight-inproc"
 
 
+def test_semantic_fallback_launches_packaged_script(
+    tmp_vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_vault / "embeddings.db").touch()
+    (tmp_vault / "config.yaml").write_text(
+        "session_start_hook:\n  use_embeddings: true\nsearch:\n  backend: embeddings\n",
+        encoding="utf-8",
+    )
+    note = tmp_vault / "fallback.md"
+
+    def fake_popen(
+        args: list[str], *, env: dict[str, str], **_kwargs: object
+    ) -> _FakeCommunicateProc:
+        script = Path(args[3])
+        assert script == _SCRIPTS_DIR / "parsidion" / "vault_search.py"
+        assert script.is_file()
+        assert env["PYTHONPATH"] == str(_SCRIPTS_DIR)
+        return _FakeCommunicateProc(stdout=json.dumps([{"path": str(note)}]))
+
+    monkeypatch.setattr(session_start_hook.subprocess, "Popen", fake_popen)
+    notes, _ = session_start_hook._select_seed_notes(
+        "query", tmp_vault, tmp_vault / "daily.md"
+    )
+    assert note in notes
+
+
 # ---------------------------------------------------------------------------
 # PRF-104: one note_index snapshot per SessionStart
 # ---------------------------------------------------------------------------

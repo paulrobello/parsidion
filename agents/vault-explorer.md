@@ -27,10 +27,10 @@ exists and `~/ParsidionVault/` does not, use `~/ClaudeVault/` instead.
 
 ## Search Procedure
 
-1. **Semantic search (if available):** Run vault_search.py with the full
+1. **Semantic search (if available):** Run vault-search with the full
    natural-language query as a single Bash call:
    ```bash
-   uv run --no-project ~/.claude/skills/parsidion/scripts/vault_search.py "QUERY" -j 2>/dev/null
+   vault-search "QUERY" -j 2>/dev/null
    ```
    - If the command returns **3 or more results** with `score ≥ 0.35`, use
      those `path` values as your candidates and **skip to step 6**.
