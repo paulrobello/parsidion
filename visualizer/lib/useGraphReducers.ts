@@ -175,7 +175,7 @@ export function makeNodeReducer(
     if (nh) {
       const hopDist = nh.distances.get(node)
       if (hopDist === nh.maxHop) {
-        const dimColor = (d.originalColor || d.color) + '66'
+        const dimColor = d.color + '66'
         return { ...d, label, color: dimColor, size: d.size * 0.8, labelVisibility, highlighted: forceLabel }
       }
     }
