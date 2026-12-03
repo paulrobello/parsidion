@@ -713,6 +713,60 @@
         ],
         "createdAt": "2026-12-03T15:17:50.891Z",
         "reason": "generated typedoc stock-theme output (make docs-api, gitignored per ARC-206) - heading semantics come from the generator theme, not repo-authored UI; pre-existing, attribution unknown (orchestrator, cut-release session 2026-12-03)"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/api/visualizer/**"
+        ],
+        "createdAt": "2026-12-03T15:28:46.050Z",
+        "reason": "generated doc-generator output (pdoc/typedoc via make docs-api, gitignored per ARC-206) - markup/CSS owned by the generator theme, not repo-authored UI; pre-existing, attribution unknown (orchestrator, cut-release session 2026-12-03; replaces per-file whack-a-mole - files are globs, bare docs/api never matched subpaths)"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/api/python/**"
+        ],
+        "createdAt": "2026-12-03T15:28:46.066Z",
+        "reason": "generated doc-generator output (pdoc/typedoc via make docs-api, gitignored per ARC-206) - markup/CSS owned by the generator theme, not repo-authored UI; pre-existing, attribution unknown (orchestrator, cut-release session 2026-12-03; replaces per-file whack-a-mole - files are globs, bare docs/api never matched subpaths)"
+      },
+      {
+        "rule": "skipped-heading",
+        "value": "*",
+        "files": [
+          "docs/api/visualizer/**"
+        ],
+        "createdAt": "2026-12-03T15:28:46.084Z",
+        "reason": "generated doc-generator output (pdoc/typedoc via make docs-api, gitignored per ARC-206) - markup/CSS owned by the generator theme, not repo-authored UI; pre-existing, attribution unknown (orchestrator, cut-release session 2026-12-03; replaces per-file whack-a-mole - files are globs, bare docs/api never matched subpaths)"
+      },
+      {
+        "rule": "skipped-heading",
+        "value": "*",
+        "files": [
+          "docs/api/python/**"
+        ],
+        "createdAt": "2026-12-03T15:28:46.109Z",
+        "reason": "generated doc-generator output (pdoc/typedoc via make docs-api, gitignored per ARC-206) - markup/CSS owned by the generator theme, not repo-authored UI; pre-existing, attribution unknown (orchestrator, cut-release session 2026-12-03; replaces per-file whack-a-mole - files are globs, bare docs/api never matched subpaths)"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "docs/api/visualizer/**"
+        ],
+        "createdAt": "2026-12-03T15:28:46.125Z",
+        "reason": "generated doc-generator output (pdoc/typedoc via make docs-api, gitignored per ARC-206) - markup/CSS owned by the generator theme, not repo-authored UI; pre-existing, attribution unknown (orchestrator, cut-release session 2026-12-03; replaces per-file whack-a-mole - files are globs, bare docs/api never matched subpaths)"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "docs/api/python/**"
+        ],
+        "createdAt": "2026-12-03T15:28:46.146Z",
+        "reason": "generated doc-generator output (pdoc/typedoc via make docs-api, gitignored per ARC-206) - markup/CSS owned by the generator theme, not repo-authored UI; pre-existing, attribution unknown (orchestrator, cut-release session 2026-12-03; replaces per-file whack-a-mole - files are globs, bare docs/api never matched subpaths)"
       }
     ]
   }
