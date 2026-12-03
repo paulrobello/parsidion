@@ -16,8 +16,9 @@ Prometheus's OTLP ingest silently drops delta datapoints. Series carry the
 
 Session hooks (via `write_hook_event`) and the `vault-*` CLIs plus
 `update_index.py` push one **gauge datapoint of 1 per event** over raw
-OTLP/HTTP JSON (stdlib `urllib` — the ARC-004 stdlib gate forbids the
-OpenTelemetry SDK in `scripts/core/`). Series (gauge semantics):
+OTLP/HTTP JSON (stdlib `urllib` — the ARC-004 stdlib-only contract, zero
+runtime dependencies, forbids the OpenTelemetry SDK in the hook layer and
+`parsidion/core/`). Series (gauge semantics):
 
 | Series | Labels | Meaning |
 |---|---|---|

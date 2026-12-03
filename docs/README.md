@@ -19,7 +19,7 @@ below with its intended audience and purpose.
 | File | Description |
 |------|-------------|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System architecture, component overview, hook lifecycle, full configuration reference, file layout, and data flow. Start here for the component catalogue (every script, hook, and agent), the `config.yaml` per-key reference, and the Obsidian graph color-group table. |
-| [USAGE.md](USAGE.md) | Complete vault CLI reference: every `vault-search` / `vault-new` / `vault-stats` / `vault-review` / `vault-doctor` / `vault-merge` / `vault-conflicts` / `vault-export` / `vault-supersede` flag, the runtime environment-variable table, the trigger eval, the programmatic `vault_common` API, and the install/uninstall commands. |
+| [USAGE.md](USAGE.md) | Complete vault CLI reference: every `vault-search` / `vault-new` / `vault-stats` / `vault-review` / `vault-doctor` / `vault-merge` / `vault-conflicts` / `vault-export` / `vault-supersede` flag, the runtime environment-variable table, the trigger eval, the programmatic `parsidion.core.vault_index` query API, and the install/uninstall commands. |
 | [MULTI_VAULT.md](MULTI_VAULT.md) | Multi-vault setup (`vaults.yaml`), the `--vault` flag, vault-aware tools and hooks, and the five-step default vault resolution order. |
 | [PI_EXTENSION.md](PI_EXTENSION.md) | pi and omp runtime integration: install the TypeScript extension (`scripts/install-pi-extension`), effective Anthropic/GLM (`anthropic_env`) precedence, and the three-step pi SessionEnd/SubagentStop/summarizer smoke tests. |
 | [AGENT-ADAPTERS.md](AGENT-ADAPTERS.md) | The runtime-adapter contract: one `AgentAdapter` per coding-agent runtime drives the hook shims, the installer, and `connect`/`disconnect` — and how to add a runtime (a hooks-only `AgentAdapter` descriptor) or a third-party drop-in adapter. |
@@ -35,8 +35,11 @@ below with its intended audience and purpose.
 | [VAULT_SYNC.md](VAULT_SYNC.md) | Multi-machine vault sync: strategies, recommended git-based setup, post-merge hook, conflict handling, and troubleshooting. |
 | [CLAUDE.md](CLAUDE.md) | AI-assistant guidance specific to working in the `docs/` directory: points at the style guide and this index. |
 | [DOCUMENTATION_STYLE_GUIDE.md](DOCUMENTATION_STYLE_GUIDE.md) | Documentation standards for this project: formatting, diagrams, code block conventions, and the review checklist. |
+| [config-reference.md](generated/config-reference.md) / [config-table.md](generated/config-table.md) | Configuration reference and summary table generated from `vault_schema.py` by `scripts/gen_config_docs.py`. Run `make config-docs` to regenerate them and `make config-docs-check` to check for drift. |
+| [fable/](fable/) | Enhancement design write-ups: ENH-067 (incremental `note_index` updates on vault write paths) and ENH-068 (prompt-template injection-framing gate). |
 | [superpowers/](superpowers/) | Implementation plans (`superpowers/plans/`) and design specs (`superpowers/specs/`) for major features (vault-explorer agent, subagent stop hook, parsidion-mcp, visualizer redesign, git diff viewer, multi-vault support, graph features, Codex/Gemini runtime hooks, and more). |
 | [parsidion-architecture.png](parsidion-architecture.png) | Architecture diagram embedded by the root README. |
+| [screenshot-vault-read.png](screenshot-vault-read.png) / [screenshot-vault-graph.png](screenshot-vault-graph.png) | Visualizer screenshots (read mode and graph mode) embedded by the root README. |
 | Slideshows (`*.html`) | Self-contained walkthroughs published to GitHub Pages: [vault architecture](vault-architecture-slideshow.html), [vault explorer](vault-explorer-slideshow.html), [research agent](research-agent-slideshow.html), [project explorer](project-explorer-slideshow.html), [vault deduplicator](vault-deduplicator-slideshow.html). |
 | [archive/CHANGELOG-0.11-and-older.md](archive/CHANGELOG-0.11-and-older.md) | Archived changelog entries for Parsidion 0.1.0 through 0.11.x (covers the pre-0.7.0 `parsidion-cc` era and the 0.6.0 rebrand). The current changelog (0.12.x onward) lives at the repo root: [../CHANGELOG.md](../CHANGELOG.md). |
 

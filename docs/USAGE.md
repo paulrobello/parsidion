@@ -1,6 +1,6 @@
 # Vault CLI Reference
 
-Complete command-line reference for the Parsidion vault tooling: search, scaffold, analytics, review, export, merge, conflicts, note retirement, summarizer, doctor, and the graph/color coverage utilities. Global commands (`vault-search`, `vault-new`, `vault-stats`, `vault-review`, `vault-export`, `vault-merge`, `vault-conflicts`, `vault-supersede`) require `uv run install.py --install-tools` (or `uv tool install --editable ".[tools]"` from the repo root). Without it, invoke the underlying script via `uv run --no-project ~/.claude/skills/parsidion/scripts/<name>.py`.
+Complete command-line reference for the Parsidion vault tooling: search, scaffold, analytics, review, export, merge, conflicts, note retirement, summarizer, doctor, and the graph/color coverage utilities. Global commands (`vault-search`, `vault-new`, `vault-stats`, `vault-review`, `vault-export`, `vault-merge`, `vault-conflicts`, `vault-supersede`) require `uv run install.py --install-tools` (or `uv tool install --editable ".[tools]"` from the repo root). Without it, invoke the underlying script via `uv run --no-project ~/.claude/skills/parsidion/scripts/parsidion/<name>.py`.
 
 ## Table of Contents
 
@@ -38,7 +38,8 @@ uv run --no-project ~/.claude/skills/parsidion/scripts/update_index.py --rebuild
 
 # Graph rebuilds are incremental by default (summarizer.graph_incremental config);
 # --no-graph-incremental forces a full rebuild.
-# Other flags: --vault/-V PATH|NAME
+# Other flags: --vault/-V PATH|NAME, --full / --incremental (override the
+#              search.incremental_note_index config for the index step)
 ```
 
 ## Build semantic search embeddings
@@ -100,7 +101,7 @@ VAULT_SEARCH_MIN_SCORE=0.5 VAULT_SEARCH_TOP=5 vault-search "query"
 
 Precedence: **CLI flag > env var > config.yaml > built-in default**
 
-> **Note:** `vault-search` requires `uv run install.py --install-tools` (or `uv tool install --editable ".[tools]"` from the repo root) to register it as a global command. Without this, use `uv run --no-project ~/.claude/skills/parsidion/scripts/vault_search.py` instead.
+> **Note:** `vault-search` requires `uv run install.py --install-tools` (or `uv tool install --editable ".[tools]"` from the repo root) to register it as a global command. Without this, use `uv run --no-project ~/.claude/skills/parsidion/scripts/parsidion/vault_search.py` instead.
 
 ## Scaffold a new vault note
 
@@ -351,7 +352,7 @@ Variables Parsidion reads at runtime. Real environment variables always win over
 | `CODEX_SANDBOX`, `CODEX_SESSION_ID` | `core/ai_backend.py` | Runtime hints: auto-select the `codex-cli` prompt backend | unset |
 | `ANTIGRAVITY_HOME` | `core/vault_hooks.py` | Antigravity config/transcript root | `~/.gemini` |
 | `PARSIDION_RUNTIME` | `core/ai_backend.py` | Runtime hint for `ai.backend: auto` (`grok` selects grok-cli, `codex` codex-cli, `claude` claude-cli) | unset |
-| `CLAUDECODE` | `core/ai_backend.py` | Runtime hint (claude-cli); stripped from child environments via `env_without_claudecode()` | unset |
+| `CLAUDECODE` | `core/ai_backend.py` (runtime hint), `core/vault_hooks.py` (`env_without_claudecode()`) | Runtime hint (claude-cli); stripped from child environments via `env_without_claudecode()` | unset |
 | `CLAUDE_VAULT_STOP_ACTIVE` | `session_stop_hook.py`, `subagent_stop_hook.py` | Recursion guard: set while a Parsidion-launched summarizer runs so nested session-end hooks do not re-queue | unset |
 | `PARSIDION_INTERNAL` | hooks, `agent_adapter.py` | Recursion guard for Parsidion-internal CLI invocations | unset |
 | `PARSIDION_SCRIPTS_DIR` | pi/omp extension (`scriptRunner.ts`) | Force the hook-scripts directory the extension invokes | installed `~/.claude/skills/parsidion/scripts` |

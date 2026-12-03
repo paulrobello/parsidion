@@ -414,11 +414,12 @@ Model: Claude Haiku for the new agent.</div>
       <div class="code-block"><span class="kw">---</span>
 <span class="fn">name:</span> <span class="str">vault-explorer</span>
 <span class="fn">description:</span> <span class="str">&gt;</span>
-  <span class="str">Use when you need to search ~/ClaudeVault/ for relevant notes,</span>
+  <span class="str">Use when you need to search the Parsidion vault for relevant notes,</span>
   <span class="str">debugging solutions, reusable patterns, or prior art...</span>
   <span class="cm">Trigger on: "search the vault for X", "check the vault",</span>
   <span class="cm">"have we seen this before", "find vault notes about X"...</span>
-  <span class="cm">Do NOT trigger for vault writes, index rebuilds, summarization.</span>
+  <span class="cm">Do NOT trigger for vault writes, index rebuilds, summarization —</span>
+  <span class="cm">those belong to the research-agent and parsidion skill.</span>
 <span class="fn">model:</span> <span class="str">haiku</span>
 <span class="fn">color:</span> <span class="str">purple</span>
 <span class="kw">---</span></div>
@@ -434,8 +435,8 @@ Model: Claude Haiku for the new agent.</div>
 
       <div class="checklist">
         <div class="check-item"><span class="ck" style="background:var(--cyan);color:#000;">1</span><span><strong>Semantic search</strong> — <span class="hl-cyan">vault_search.py --json</span>; if ≥3 results with score ≥0.35 <span class="hl-green">→ skip to step 6</span></span></div>
-        <div class="check-item"><span class="ck" style="background:var(--purple);color:#000;">2</span><span><strong>Metadata search</strong> — <span class="hl-purple">vault-search (filter mode)</span> with inferred filters (--tag, --folder, --type, --project, --recent-days); if ≥3 results <span class="hl-green">→ skip to step 6</span></span></div>
-        <div class="check-item"><span class="ck">3</span><span><strong>Orient</strong> — Read <span class="hl-cyan">~/ClaudeVault/CLAUDE.md</span> index</span></div>
+        <div class="check-item"><span class="ck" style="background:var(--purple);color:#000;">2</span><span><strong>Metadata search</strong> — <span class="hl-purple">vault-search (filter mode)</span> with inferred filters (--tag, --folder, --type, --project, --recent-days, --changed-since, --as-of); if ≥3 results <span class="hl-green">→ skip to step 6</span></span></div>
+        <div class="check-item"><span class="ck">3</span><span><strong>Orient</strong> — Read <span class="hl-cyan">~/ParsidionVault/CLAUDE.md</span> index</span></div>
         <div class="check-item"><span class="ck">4</span><span><strong>Extract signals</strong> — exception class, package name, keyword</span></div>
         <div class="check-item"><span class="ck">5</span><span><strong>Search by priority folder</strong> (Grep by query type)</span></div>
         <div class="check-item"><span class="ck">6</span><span><strong>Rank &amp; read</strong> — top 5 by <span class="hl-cyan">semantic score</span> first, then folder priority</span></div>
@@ -455,12 +456,12 @@ Research           →  Research/ → all folders</div>
       <div class="slide-title">Semantic Search Enhancement</div>
 
       <div class="claude-response">
-        Added <span class="hl-cyan">bge-base-en-v1.5</span> (768-dim ONNX, MRR 0.889) as step 1. When the embeddings DB exists, vault_search.py bypasses all grep loops — faster lookup and query-intent matching instead of exact-keyword matching.
+        Added semantic search as step 1 — evaluated with <span class="hl-cyan">bge-base-en-v1.5</span> (768-dim ONNX, MRR 0.889); the shipped default model is now <span class="hl-green">BAAI/bge-small-en-v1.5</span> (384-dim, ~67 MB ONNX). When the embeddings DB exists, vault_search.py bypasses all grep loops — faster lookup and query-intent matching instead of exact-keyword matching.
       </div>
 
       <div class="section-label">Step 1 command</div>
-      <div class="code-block"><span class="fn">uv run</span> --no-project ~/.claude/skills/parsidion/scripts/<span class="str">vault_search.py</span> <span class="str">"QUERY"</span> --json 2>/dev/null
-<span class="cm"># → [{"score": 0.87, "path": "/Users/probello/ClaudeVault/Patterns/...", ...}, ...]</span>
+      <div class="code-block"><span class="fn">vault-search</span> <span class="str">"QUERY"</span> --json 2>/dev/null
+<span class="cm"># → [{"score": 0.87, "path": "/Users/probello/ParsidionVault/Patterns/...", ...}, ...]</span>
 <span class="cm"># If ≥ 3 results with score ≥ 0.35 → use paths, skip to step 6</span>
 <span class="cm"># If DB absent or &lt; 3 results → fall through to metadata search (step 2)</span></div>
 
@@ -468,7 +469,7 @@ Research           →  Research/ → all folders</div>
       <div class="output success">MRR: 0.889 &nbsp;|&nbsp; Recall@1: 0.833 &nbsp;|&nbsp; Recall@5: 0.917 &nbsp;|&nbsp; 12s build</div>
 
       <div class="tags" style="margin-top:6px;">
-        <span class="tag success">bge-base-en-v1.5</span>
+        <span class="tag success">bge-small-en-v1.5 (default)</span>
         <span class="tag info">sqlite-vec cosine</span>
         <span class="tag purple">graceful fallback</span>
         <span class="tag success">config-driven</span>
@@ -487,7 +488,7 @@ Research           →  Research/ → all folders</div>
       <div class="code-block"><span class="fn">vault-search</span> \
     --folder Debugging --type debugging --recent-days 7
 
-<span class="cm"># → [{"stem": "fix-uv-hook", "path": "/Users/probello/ClaudeVault/...", ...</span>
+<span class="cm"># → [{"stem": "fix-uv-hook", "path": "/Users/probello/ParsidionVault/...", ...</span>
 <span class="cm">#     "tags": ["python", "tool"], "is_stale": false, ...}, ...]</span>
 <span class="cm"># If ≥ 3 results → use those paths, skip to step 6 (rank+read)</span>
 <span class="cm"># If &lt; 3 results or DB absent → continue to step 3 (CLAUDE.md orient)</span></div>
@@ -496,12 +497,14 @@ Research           →  Research/ → all folders</div>
       <div class="output highlight">"debugging notes"    → --type debugging
 "patterns for X"     → --folder Patterns
 "recent work"        → --recent-days 7
+"changed since 2026-06-01" → --changed-since DATE
+"as of 2026-06-01"   → --as-of DATE
 "python tag"         → --tag python
 "parsidion project"  → --project parsidion</div>
 
       <div class="tags" style="margin-top:6px;">
         <span class="tag purple">note_index table</span>
-        <span class="tag info">5 secondary indexes</span>
+        <span class="tag info">6 secondary indexes</span>
         <span class="tag success">graceful fallback</span>
         <span class="tag warn">stdlib-only</span>
       </div>
@@ -645,7 +648,9 @@ a single-pass review would have missed.</div>
   <span class="str">you know the specific file or exact pattern needed.</span></div>
 
       <div class="output highlight">Also aligned: "discover new nuance" → "learn something new"
-(consistent wording with CLAUDE-VAULT.md)</div>
+(consistent wording with CLAUDE-VAULT.md)
+Since superseded: vault_common.py retired (ARC-200) — SKILL.md now routes
+programmatic lookup through the vault-search console command / vault-explorer agent</div>
     </div>
 
     <!-- ── Slide 11: Refactor install.py ── -->
@@ -807,7 +812,7 @@ $ grep -c "vault-explorer" ~/.claude/CLAUDE-VAULT.md
             <li><span class="hl-yellow">skills/parsidion/SKILL.md</span></li>
             <li><span class="hl-yellow">install.py</span></li>
             <li><span class="hl-yellow">docs/ARCHITECTURE.md</span></li>
-            <li><span class="hl-yellow">vault_common.py</span> — DB-first find_*</li>
+            <li><span class="hl-yellow">parsidion.core.vault_index.py</span> — DB-first find_* (ex-vault_common.py)</li>
             <li><span class="hl-yellow">update_index.py</span> — writes note_index</li>
           </ul>
         </div>
@@ -821,7 +826,7 @@ $ grep -c "vault-explorer" ~/.claude/CLAUDE-VAULT.md
         <li class="purple">Two-stage review (spec + quality) caught <span class="hl-yellow">3 issues</span> missed in self-review</li>
         <li class="green"><span class="hl-green">install.py</span> now scales to N agents via <code>AGENT_SRCS</code> list</li>
         <li class="yellow">Manual Usage section aligned — vault-explorer is <span class="hl-cyan">primary search path</span></li>
-        <li class="cyan"><span class="hl-cyan">Semantic search</span> (step 1) — bge-base MRR 0.889, fast-paths past grep when DB exists</li>
+        <li class="cyan"><span class="hl-cyan">Semantic search</span> (step 1) — default model BAAI/bge-small-en-v1.5, fast-paths past grep when DB exists</li>
         <li class="purple"><span class="hl-purple">Metadata search</span> (step 2) — <code>vault-search --flag</code> hits <span class="hl-cyan">note_index</span> table; sub-ms indexed queries vs O(n) file walk</li>
       </ul>
 

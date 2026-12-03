@@ -45,7 +45,7 @@ Each template lives at `skills/parsidion/templates/prompts/<id>.md` with this sh
 ```markdown
 ---
 id: summarize-session
-version: 1.1.0
+version: 1.2.0
 syntax: template
 variables: [project, cats_str, today, dedup_block, cleaned_transcript, tags_instruction, valid_types, session_id]
 description: Generate a structured vault note from a cleaned session transcript (summarize_sessions). Transcript is inlined as untrusted data.
@@ -102,6 +102,13 @@ Every prompt is held to the byte-identical rendering gate in
 `tests/test_prompt_templates.py` (`-k identical`): the rendered template must equal the
 pre-externalization inline output byte-for-byte. A template edit that drifts the rendering
 fails the gate.
+
+Every prompt that inlines untrusted content (a transcript, note bodies, vault notes) must
+also carry SEC-108/SEC-115 injection framing: a `SYSTEM:` preamble declaring the block
+untrusted data, and the variable reference wrapped in delimiters (`---BEGIN X---` or
+`<tag>`/`</tag>`). `tests/test_prompt_framing_gate.py` (ENH-068) enforces this over the
+whole directory, including a completeness check that fails an unclassified template, so a
+new template is covered the moment it lands.
 
 ## Single Source for the Note Schema
 
@@ -303,6 +310,7 @@ score in the commit message.
 | `tools/eval/evaluators/_base.py` | Shared `BaseEvaluator`: flat-YAML parser, golden-case discovery, `ScoredCase`. |
 | `tools/eval/evaluators/<prompt with underscores>.py` | One evaluator per prompt (e.g. `summarize_session.py`): render / parse / score against `expected.yaml`. |
 | `tests/test_prompt_templates.py` | Byte-identical rendering gate + loader contract + ARC-010 convergence. |
+| `tests/test_prompt_framing_gate.py` | ENH-068 gate: templates inlining untrusted content must carry `SYSTEM:` framing + delimiters. |
 | `tests/test_note_index_prompt_version.py` | `note_index.prompt_version` column + migration. |
 | `tests/test_golden_fixtures_anonymization.py` | Golden-set anonymization gate. |
 | `tests/test_prompt_evaluators.py` | Registry + `summarize-session` evaluator render/parse/score unit tests (no AI call). |

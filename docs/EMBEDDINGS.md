@@ -102,9 +102,8 @@ graph TB
     end
 
     subgraph "Search Layer"
-        VS[vault_search.py<br/>Semantic + metadata search]
+        VS[vault-search<br/>Semantic + metadata search]
         VI[vault_index.py<br/>query_note_index]
-        VC[vault_common.py<br/>Re-export facade]
     end
 
     subgraph "Consumers"
@@ -122,18 +121,16 @@ graph TB
     IDX --> DB
     DB --> VS
     DB --> VI
-    VI --> VC
+    VI --> SSH
     VS --> SSH
     VS --> SUM
     VS --> VE
-    VC --> SSH
     VS --> CLI
 
     class BE primary
     class IDX primary
     class VS primary
     class VI data
-    class VC data
     class DB database
     class MODEL neutral
     class SSH,SUM active
@@ -169,7 +166,8 @@ flag, project-local `.claude/vault` file, `CLAUDE_VAULT` environment variable, t
 
 The `note_index` table in `embeddings.db` provides fast metadata-based search without loading the
 embedding model. It is populated by `update_index.py` on every index rebuild and queried via
-`vault_search.py` (metadata filter flags) or `vault_common.query_note_index()` from Python.
+`vault_search.py` (metadata filter flags) or `parsidion.core.vault_index.query_note_index()`
+from Python.
 
 ### Schema
 
@@ -204,23 +202,23 @@ Metadata queries use `vault_search.py` with filter flags and no positional query
 
 ```bash
 # All notes in the Patterns folder
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py --folder Patterns
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py -f Patterns   # short form
+vault-search --folder Patterns
+vault-search -f Patterns   # short form
 
 # Notes tagged "python" modified in the last 7 days
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py --tag python --recent-days 7
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py -T python -d 7  # short form
+vault-search --tag python --recent-days 7
+vault-search -T python -d 7  # short form
 
 # Notes by type (debugging, pattern, research, etc.)
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py --type debugging
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py -k debugging    # short form
+vault-search --type debugging
+vault-search -k debugging    # short form
 
 # Human-readable text output
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py --project parsidion --text
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py -p parsidion -t
+vault-search --project parsidion --text
+vault-search -p parsidion -t
 
 # Rich-colorized output
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py -f Debugging -r
+vault-search -f Debugging -r
 ```
 
 ### Date-based filters
@@ -234,15 +232,15 @@ Two complementary date filters narrow results by time. They are mutually indepen
 
 ```bash
 # Notes modified on/after a given date (mtime-based)
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py --changed-since 2026-06-01
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py -c 2026-06-01   # short form
+vault-search --changed-since 2026-06-01
+vault-search -c 2026-06-01   # short form
 
 # Point-in-time: everything known as of a date (frontmatter-date-based)
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py --as-of 2026-05-01
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py -A 2026-05-01   # short form
+vault-search --as-of 2026-05-01
+vault-search -A 2026-05-01   # short form
 
 # Combine with other filters
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py -f Debugging --as-of 2026-05-01
+vault-search -f Debugging --as-of 2026-05-01
 ```
 
 > **Note:** `--changed-since` and `--recent-days` both key off `mtime` and are largely interchangeable (`--recent-days 7` ≈ `--changed-since` set to seven days ago). `--as-of` is different — it keys off the note's own frontmatter `date`, so it reflects when the knowledge was recorded rather than when the file was last touched.
@@ -252,15 +250,15 @@ uv run ~/.claude/skills/parsidion/scripts/vault_search.py -f Debugging --as-of 2
 ```python
 import os, sys
 sys.path.insert(0, os.path.expanduser('~/.claude/skills/parsidion/scripts'))
-import vault_common
+from parsidion.core.vault_index import find_notes_by_tag, query_note_index
 
 # DB-first: returns None if DB absent (signal to fall back to file walk)
-paths = vault_common.query_note_index(tag="python", recent_days=7)
+paths = query_note_index(tag="python", recent_days=7)
 if paths is None:
-    paths = vault_common.find_notes_by_tag("python")  # file walk fallback
+    paths = find_notes_by_tag("python")  # file walk fallback
 ```
 
-`sys.path.insert` does not expand `~` — `os.path.expanduser` (or a `Path.home()`-built string) is required. The three `find_notes_by_*` helpers in `vault_common` (`find_notes_by_tag`, `find_notes_by_project`, `find_notes_by_type`) apply this DB-first-then-walk pattern automatically.
+`sys.path.insert` does not expand `~` — `os.path.expanduser` (or a `Path.home()`-built string) is required. The three `find_notes_by_*` helpers in `parsidion.core.vault_index` (`find_notes_by_tag`, `find_notes_by_project`, `find_notes_by_type`) apply this DB-first-then-walk pattern automatically.
 
 ### Relationship to Embeddings
 
@@ -286,11 +284,11 @@ debugging notes tagged sqlite from the last week".
 uv run ~/.claude/skills/parsidion/scripts/build_embeddings.py
 
 # Step 2 — run your first search
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py "sqlite vector search" --top 5
+vault-search "sqlite vector search" --top 5
 ```
 
-If you have installed the tools globally (`uv tool install --editable ".[tools]"`), you can also
-use the shorter `vault-search` command:
+`vault-search` is installed by the tools step (`uv run install.py --install-tools`, which runs
+`uv tool install --editable ".[tools]"`):
 
 ```bash
 vault-search "sqlite vector search" -n 5
@@ -380,7 +378,7 @@ uv run ~/.claude/skills/parsidion/scripts/build_embeddings.py --model BAAI/bge-s
 The basic search command returns a ranked list of matching notes:
 
 ```bash
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py "sqlite vector search" -n 5
+vault-search "sqlite vector search" -n 5
 ```
 
 Each result line shows the similarity score, note stem, title, folder, tags, and absolute path.
@@ -476,7 +474,7 @@ The JSON output format is the one consumed by hook integrations. Each element co
 
 | Field | Description |
 |---|---|
-| `score` | Cosine similarity (0.0 – 1.0; higher is more similar); `null` in metadata mode |
+| `score` | Cosine similarity (0.0 – 1.0; higher is more similar); `null` in metadata mode. When parsight serves the query the value is an RRF rank-fusion score, not a cosine |
 | `stem` | Filename without extension |
 | `title` | Note title from frontmatter (falls back to stem) |
 | `folder` | Vault subfolder (e.g. `Patterns`, `Debugging`) |
@@ -488,8 +486,8 @@ The JSON output format is the one consumed by hook integrations. Each element co
 | `confidence` | Confidence level from frontmatter (populated in metadata mode; empty string in semantic mode) |
 | `mtime` | File modification timestamp in seconds since epoch (`null` in semantic mode) |
 | `related` | List of related note stems from frontmatter (populated in metadata mode; empty list in semantic mode) |
-| `is_stale` | Boolean — `true` if the note has no incoming links and is older than 30 days |
-| `incoming_links` | Count of other vault notes that link to this note |
+| `is_stale` | Boolean — `true` if the note has no incoming links and is older than 30 days (metadata mode; always `false` in semantic mode) |
+| `incoming_links` | Count of other vault notes that link to this note (metadata mode; always `0` in semantic mode) |
 | `date` | Note frontmatter date (YYYY-MM-DD); included in metadata mode, omitted from semantic-mode results |
 
 ### Filtering by Score
@@ -497,8 +495,8 @@ The JSON output format is the one consumed by hook integrations. Each element co
 Use `--min-score` / `-s` to exclude results below a similarity threshold:
 
 ```bash
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py "qdrant embeddings" --min-score 0.4
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py "qdrant embeddings" -s 0.4
+vault-search "qdrant embeddings" --min-score 0.4
+vault-search "qdrant embeddings" -s 0.4
 ```
 
 The global default minimum score is controlled by `embeddings.min_score` in `config.yaml`.
@@ -523,8 +521,8 @@ config, which defaults to `10`; `N` is bounded to 1–1000 and out-of-range valu
 error — the metadata `--limit` / `-l` flag shares the same bound):
 
 ```bash
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py "fastapi middleware" --top 3
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py "fastapi middleware" -n 3
+vault-search "fastapi middleware" --top 3
+vault-search "fastapi middleware" -n 3
 ```
 
 ### Environment Variables
@@ -607,8 +605,8 @@ On top of the semantic blend, the hook adds two graph-based retrieval passes dri
 wikilink topology stored in `note_index` (`related` and `incoming_links` columns):
 
 - **Tier 1 — neighbour expansion:** after seeds are selected, the hook calls
-  `vault_common.load_graph_metadata()` (implemented in `vault_index.py`) and
-  `vault_common.parse_related_stems()` to splice in up to `graph_expand_max` 1-hop wikilink
+  `parsidion.core.vault_index.load_graph_metadata()` and
+  `parsidion.core.vault_index.parse_related_stems()` to splice in up to `graph_expand_max` 1-hop wikilink
   neighbours of the seed notes, best-connected first. This widens the pool so graph-adjacent
   prior art lands inside the prompt's character window.
 - **Tier 2 — graph rerank:** the candidate list is re-ranked by seed-cluster tag overlap and
@@ -654,7 +652,7 @@ lookup sequence.
 When `embeddings.db` exists, Step 1 of the agent now runs:
 
 ```bash
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py "QUERY" --top 10
+vault-search "QUERY" --top 10
 ```
 
 Notes returned with a score above `0.5` are read directly by the agent without invoking the
@@ -866,7 +864,7 @@ significantly faster.
 uv run ~/.claude/skills/parsidion/scripts/build_embeddings.py
 
 # Raise the minimum score threshold for a single search
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py "my query" --min-score 0.5
+vault-search "my query" --min-score 0.5
 ```
 
 For sparse notes, adding a one-paragraph summary to the note body significantly improves recall.
@@ -903,7 +901,7 @@ output). Running them without `uv run` skips dependency installation.
 
 ```bash
 uv run ~/.claude/skills/parsidion/scripts/build_embeddings.py
-uv run ~/.claude/skills/parsidion/scripts/vault_search.py "query"
+vault-search "query"
 ```
 
 ---

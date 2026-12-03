@@ -336,16 +336,16 @@ em { font-style: italic; color: var(--text-muted); }
 
       <div class="section-label">What we're building</div>
       <ul class="feature-list">
-        <li>A new <span class="hl-green">project-explorer</span> Sonnet agent for deep project analysis</li>
-        <li class="cyan">Writes <span class="hl-cyan">Projects/</span> overview + <span class="hl-cyan">Patterns/</span> notes to the vault</li>
+        <li>A new <span class="hl-green">project-explorer</span> Opus agent for deep project analysis</li>
+        <li class="cyan">Writes <span class="hl-cyan">Projects/{slug}/</span> overview + pattern notes to the vault</li>
         <li class="purple">Makes features <span class="hl-purple">searchable cross-project</span> via vault-search</li>
         <li class="yellow">Adds agent to <span class="hl-yellow">install.py</span> and syncs to <span class="hl-yellow">~/.claude/</span></li>
       </ul>
 
       <div class="tags">
         <span class="tag success">2 files changed</span>
-        <span class="tag info">Claude Sonnet</span>
-        <span class="tag purple">9-step workflow</span>
+        <span class="tag info">Claude Opus</span>
+        <span class="tag purple">10-step workflow</span>
         <span class="tag warn">vault-first</span>
       </div>
     </div>
@@ -369,8 +369,8 @@ em { font-style: italic; color: var(--text-muted); }
       <div class="output highlight">project-explorer  →  "explore this project and save it to the vault"
   Step 1: vault check (no duplicate work)
   Steps 2-5: deep project analysis
-  Steps 6-7: write overview + pattern notes
-  Step 8: rebuild index (notes are searchable)
+  Steps 6-8: load tags, write overview + pattern notes
+  Step 9: rebuild index (notes are searchable)
   Future: vault-search "streaming output" → finds the note</div>
     </div>
 
@@ -392,7 +392,7 @@ em { font-style: italic; color: var(--text-muted); }
 
       <div class="section-label">Files</div>
       <div class="checklist">
-        <div class="check-item"><span class="ck">✓</span><span><strong>Create</strong> <span class="hl-green">agents/project-explorer.md</span> — 9-step agent</span></div>
+        <div class="check-item"><span class="ck">✓</span><span><strong>Create</strong> <span class="hl-green">agents/project-explorer.md</span> — 10-step agent</span></div>
         <div class="check-item"><span class="ck">✓</span><span><strong>Modify</strong> <span class="hl-yellow">install.py</span> — add to AGENT_SRCS list</span></div>
       </div>
 
@@ -425,18 +425,18 @@ update_index.py, and vault-explorer agent. Zero new dependencies.</div>
   <span class="cm">"save project to vault", "catalog project features", "document project features".</span>
   <span class="cm">Do NOT trigger for general code reading, debugging, or feature implementation —</span>
   <span class="cm">only when the explicit goal is vault documentation of a project.</span>
-<span class="fn">model:</span> <span class="str">sonnet</span>
+<span class="fn">model:</span> <span class="str">opus</span>
 <span class="fn">color:</span> <span class="str">green</span>
 <span class="kw">---</span></div>
 
-      <div class="output success">✓ agents/project-explorer.md created (9 steps, 170 lines)
-✓ Frontmatter: name ✓  model: sonnet ✓  color: green ✓
-✓ Sonnet chosen — deep analysis needs stronger reasoning than Haiku</div>
+      <div class="output success">✓ agents/project-explorer.md created (10 steps)
+✓ Frontmatter: name ✓  model: opus ✓  color: green ✓
+✓ Opus chosen — deep analysis needs stronger reasoning than smaller models</div>
     </div>
 
-    <!-- ── Slide 5: 9-Step Workflow ── -->
+    <!-- ── Slide 5: 10-Step Workflow ── -->
     <div class="slide">
-      <div class="slide-title">Agent: 9-Step Workflow</div>
+      <div class="slide-title">Agent: 10-Step Workflow</div>
 
       <div class="checklist">
         <div class="check-item"><span class="ck" style="background:var(--green);color:#000;">1</span><span><strong>Vault Check</strong> — semantic search + dispatch vault-explorer; fill gaps only</span></div>
@@ -444,10 +444,11 @@ update_index.py, and vault-explorer agent. Zero new dependencies.</div>
         <div class="check-item"><span class="ck" style="background:var(--purple);color:#fff;">3</span><span><strong>Architecture Exploration</strong> — Glob + Read, top-level dirs, key modules</span></div>
         <div class="check-item"><span class="ck">4</span><span><strong>Feature Extraction</strong> — 3–8 reusable features, binary --help, Makefile targets</span></div>
         <div class="check-item"><span class="ck">5</span><span><strong>Pattern Identification</strong> — config, error handling, logging, design patterns</span></div>
-        <div class="check-item"><span class="ck">6</span><span><strong>Write Overview Note</strong> → <span class="hl-cyan">Projects/{slug}-overview.md</span></span></div>
-        <div class="check-item"><span class="ck">7</span><span><strong>Write Pattern Notes</strong> → <span class="hl-green">Patterns/{feature-slug}.md</span> (min 3)</span></div>
-        <div class="check-item"><span class="ck">8</span><span><strong>Rebuild Index</strong> — <span class="hl-yellow">update_index.py</span></span></div>
-        <div class="check-item"><span class="ck">9</span><span><strong>Summary Report</strong> — paths created/updated, skipped features, index status</span></div>
+        <div class="check-item"><span class="ck">6</span><span><strong>Load Existing Tags</strong> — reuse tags from vault CLAUDE.md; never invent a fitting one</span></div>
+        <div class="check-item"><span class="ck">7</span><span><strong>Write Root Note</strong> → <span class="hl-cyan">Projects/{project-slug}/{project-slug}.md</span></span></div>
+        <div class="check-item"><span class="ck">8</span><span><strong>Write Pattern Notes</strong> → <span class="hl-green">Projects/{project-slug}/{feature-slug}.md</span> (min 3)</span></div>
+        <div class="check-item"><span class="ck">9</span><span><strong>Rebuild Index</strong> — <span class="hl-yellow">update_index.py</span></span></div>
+        <div class="check-item"><span class="ck">10</span><span><strong>Summary Report</strong> — paths created/updated, skipped features, index status</span></div>
       </div>
     </div>
 
@@ -456,8 +457,7 @@ update_index.py, and vault-explorer agent. Zero new dependencies.</div>
       <div class="slide-title">Steps 1–2: Vault Check + Metadata</div>
 
       <div class="section-label">Step 1 — vault check before writing anything</div>
-      <div class="code-block"><span class="fn">uv run</span> --no-project ~/.claude/skills/parsidion/scripts/<span class="str">vault_search.py</span> \
-  <span class="str">"project {name}"</span> -j 2>/dev/null
+      <div class="code-block"><span class="fn">vault-search</span> <span class="str">"project {name}"</span> -j 2>/dev/null
 
 <span class="cm"># Also dispatch vault-explorer: "project {name} architecture features"</span>
 <span class="cm"># If notes exist → read, identify gaps, clean up outdated info (update/delete)</span>
@@ -521,11 +521,11 @@ Per feature: what it does · which files · why reusable</div>
 
     <!-- ── Slide 9: Step 6 — Overview Note ── -->
     <div class="slide">
-      <div class="slide-title">Step 6: Project Overview Note</div>
+      <div class="slide-title">Step 7: Project Root Note</div>
       <div class="prompt-line">
         <span class="prompt">claude</span>
         <span class="prompt-symbol">→</span>
-        <span class="prompt-cmd">Write ~/ClaudeVault/Projects/{slug}-overview.md</span>
+        <span class="prompt-cmd">Write ~/ParsidionVault/Projects/{project-slug}/{project-slug}.md</span>
       </div>
 
       <div class="section-label">Frontmatter</div>
@@ -545,17 +545,17 @@ Per feature: what it does · which files · why reusable</div>
 ## Key Conventions</div>
 
       <div class="claude-response" style="font-size:11.5px;">
-        <strong>CRITICAL</strong>: <span class="hl-red">related: []</span> is never acceptable. The overview's <span class="hl-green">related</span> field must list every pattern note about to be written — even before those notes exist on disk. They become valid wikilinks once step 7 completes.
+        <strong>CRITICAL</strong>: <span class="hl-red">related: []</span> is never acceptable. The root note's <span class="hl-green">related</span> field must list every pattern note about to be written — even before those notes exist on disk. They become valid wikilinks once step 8 completes.
       </div>
     </div>
 
     <!-- ── Slide 10: Step 7 — Pattern Notes ── -->
     <div class="slide">
-      <div class="slide-title">Step 7: Feature Pattern Notes</div>
+      <div class="slide-title">Step 8: Feature Pattern Notes</div>
       <div class="prompt-line">
         <span class="prompt">claude</span>
         <span class="prompt-symbol">→</span>
-        <span class="prompt-cmd">Write ~/ClaudeVault/Patterns/{feature-slug}.md</span>
+        <span class="prompt-cmd">Write ~/ParsidionVault/Projects/{project-slug}/{feature-slug}.md</span>
       </div>
 
       <div class="section-label">Frontmatter</div>
@@ -566,7 +566,7 @@ Per feature: what it does · which files · why reusable</div>
 <span class="fn">project:</span> <span class="str">{project-name}</span>
 <span class="fn">confidence:</span> <span class="str">high</span>
 <span class="fn">sources:</span> [<span class="str">"{/absolute/path/to/implementing/file}"</span>]
-<span class="fn">related:</span> [<span class="str">"[[{project-slug}-overview]]"</span>]
+<span class="fn">related:</span> [<span class="str">"[[{project-slug}]]"</span>]
 <span class="kw">---</span></div>
 
       <div class="section-label">Body sections</div>
@@ -581,22 +581,22 @@ or (2) a vault note for this exact pattern already exists — add a related link
 
     <!-- ── Slide 11: Steps 8–9 ── -->
     <div class="slide">
-      <div class="slide-title">Steps 8–9: Index + Summary Report</div>
+      <div class="slide-title">Steps 9–10: Index + Summary Report</div>
 
-      <div class="section-label">Step 8 — rebuild vault index</div>
+      <div class="section-label">Step 9 — rebuild vault index</div>
       <div class="code-block"><span class="fn">uv run</span> --no-project ~/.claude/skills/parsidion/scripts/<span class="str">update_index.py</span>
 <span class="cm"># Makes all new notes searchable via vault-search immediately</span>
 <span class="cm"># Reports exit code — surfaces errors rather than silently failing</span></div>
 
-      <div class="section-label">Step 9 — structured summary report</div>
+      <div class="section-label">Step 10 — structured summary report</div>
       <div class="output highlight">## Project Explorer Summary
 
 **Project**: {project-name}
 **Path**: {/absolute/path}
 
 ### Notes Written
-- ~/ClaudeVault/Projects/{slug}-overview.md  — [created|updated]
-- ~/ClaudeVault/Patterns/{feature-slug}.md   — [created|updated]
+- ~/ParsidionVault/Projects/{project-slug}/{project-slug}.md  — [created|updated]
+- ~/ParsidionVault/Projects/{project-slug}/{feature-slug}.md  — [created|updated]
 
 ### Skipped Features
 - {feature}: {reason skipped}
@@ -610,15 +610,18 @@ update_index.py: {success|failed — error message}</div>
       <div class="slide-title">Quality Rules</div>
 
       <div class="claude-response">
-        The agent enforces five hard rules to keep the vault healthy. These prevent the most common failure modes found in vault notes: orphan notes, empty sections, and tilde paths that break downstream tools.
+        The agent enforces eight hard rules to keep the vault healthy. These prevent the most common failure modes found in vault notes: orphan notes, empty sections, and tilde paths that break downstream tools.
       </div>
 
       <div class="checklist">
         <div class="check-item"><span class="ck">1</span><span><strong>No orphan notes</strong> — every <span class="hl-green">related</span> field must contain at least one <span class="hl-cyan">[[wikilink]]</span></span></div>
         <div class="check-item"><span class="ck">2</span><span><strong>No empty sections</strong> — omit a heading rather than leaving it blank</span></div>
         <div class="check-item"><span class="ck">3</span><span><strong>Absolute source paths</strong> — <span class="hl-yellow">sources</span> must use full filesystem path, not <span class="hl-red">~</span></span></div>
-        <div class="check-item"><span class="ck">4</span><span><strong>Kebab-case filenames</strong> — no date suffix (date goes in frontmatter)</span></div>
-        <div class="check-item"><span class="ck">5</span><span><strong>Search before create</strong> — update existing pattern notes; add <span class="hl-purple">related</span> link back to overview</span></div>
+        <div class="check-item"><span class="ck">4</span><span><strong>Subfolder per project</strong> — <span class="hl-cyan">Projects/{project-slug}/</span> with root note <span class="hl-green">{project-slug}.md</span></span></div>
+        <div class="check-item"><span class="ck">5</span><span><strong>Search before create</strong> — update existing pattern notes; add <span class="hl-purple">related</span> link back to the root note</span></div>
+        <div class="check-item"><span class="ck">6</span><span><strong>Related field format</strong> — inline quoted array, not bare wikilinks or a YAML block sequence</span></div>
+        <div class="check-item"><span class="ck">7</span><span><strong>Reuse existing tags</strong> — scan vault CLAUDE.md first; kebab-case, never underscores</span></div>
+        <div class="check-item"><span class="ck">8</span><span><strong>Consolidate flat files</strong> — move <span class="hl-yellow">{project-slug}-*.md</span> into the project subfolder</span></div>
       </div>
 
       <div class="output highlight">Related field format — inline quoted array (per vault convention):
@@ -712,16 +715,16 @@ $ ls -la ~/.claude/agents/project-explorer.md
       </div>
 
       <div class="section-label">Expected output</div>
-      <div class="output highlight">~/ClaudeVault/Projects/par-llama-overview.md          → created
-~/ClaudeVault/Patterns/streaming-llm-output.md        → created
-~/ClaudeVault/Patterns/model-provider-abstraction.md  → created
-~/ClaudeVault/Patterns/rich-progress-cli.md           → created
+      <div class="output highlight">~/ParsidionVault/Projects/par-llama/par-llama.md                  → created
+~/ParsidionVault/Projects/par-llama/streaming-llm-output.md       → created
+~/ParsidionVault/Projects/par-llama/model-provider-abstraction.md → created
+~/ParsidionVault/Projects/par-llama/rich-progress-cli.md          → created
 
 update_index.py: success</div>
 
       <div class="section-label">Cross-project search after exploration</div>
       <div class="output success">$ vault-search "streaming output" -n 5
-→ ~/ClaudeVault/Patterns/streaming-llm-output.md  score: 0.91
+→ ~/ParsidionVault/Projects/par-llama/streaming-llm-output.md  score: 0.91
   (Implementation in par-llama: src/streaming.py:42)</div>
     </div>
 
@@ -733,7 +736,7 @@ update_index.py: success</div>
         <div>
           <div class="section-label">New files</div>
           <ul class="feature-list" style="font-size:12px;">
-            <li><span class="hl-green">agents/project-explorer.md</span> — Sonnet agent</li>
+            <li><span class="hl-green">agents/project-explorer.md</span> — Opus agent</li>
             <li class="cyan"><span class="hl-cyan">~/.claude/agents/project-explorer.md</span></li>
           </ul>
         </div>
@@ -749,7 +752,7 @@ update_index.py: success</div>
 
       <div class="section-label">Key design decisions</div>
       <ul class="feature-list" style="font-size:12px;">
-        <li>Uses <span class="hl-green">Sonnet</span> (not Haiku) — deep reasoning needed for architecture analysis</li>
+        <li>Uses <span class="hl-green">Opus</span> — deep reasoning needed for architecture analysis</li>
         <li class="cyan"><span class="hl-cyan">vault-first</span> — checks for existing notes before writing anything; updates, not duplicates</li>
         <li class="purple">Dispatches <span class="hl-purple">vault-explorer</span> as a sub-step — reuses proven search logic</li>
         <li class="yellow">Minimum <span class="hl-yellow">3 pattern notes</span> enforced — ensures useful vault output every time</li>
@@ -759,8 +762,8 @@ update_index.py: success</div>
 
       <div class="tags" style="margin-top:6px;">
         <span class="tag success">Live in ~/.claude/</span>
-        <span class="tag info">Sonnet model</span>
-        <span class="tag purple">9-step workflow</span>
+        <span class="tag info">Opus model</span>
+        <span class="tag purple">10-step workflow</span>
         <span class="tag success">vault-first</span>
         <span class="tag info">cross-project search</span>
       </div>

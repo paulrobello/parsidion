@@ -166,11 +166,13 @@ graph TD
     ReadPanel[ReadingPanePanel.tsx]
     ReadPane[ReadingPane.tsx]
     NoteEditor[reading-pane/NoteEditor.tsx]
+    FmInputs[FrontmatterEditorInputs.tsx]
     Conflict[ConflictDialog.tsx]
     FmEditor[FrontmatterEditor.tsx]
     GraphPanel[GraphPanel.tsx]
     GraphCanvas[GraphCanvas.tsx]
     HUD[HUDPanel.tsx]
+    HudSec[hud/ section components]
     TempBar[TemperatureBar.tsx]
     NewNote[NewNoteDialog.tsx]
     HistView[HistoryView.tsx]
@@ -194,18 +196,20 @@ graph TD
     ReadPane --> NoteEditor
     NoteEditor --> Conflict
     NoteEditor --> FmEditor
+    FmEditor --> FmInputs
     GraphPanel --> GraphCanvas
     GraphPanel --> HUD
+    HUD --> HudSec
     HUD --> TempBar
     HistView --> CommitList
     HistView --> DiffViewer
 
     class Page primary
     class Toolbar,ReadPane,ReadPanel,VaultStats active
-    class GraphCanvas,HUD,GraphPanel graphBlue
+    class GraphCanvas,HUD,HudSec,GraphPanel graphBlue
     class SidePanel,Sidebar,TabBar,TempBar neutral
     class Search,WsIndicator,VaultSel external
-    class NewNote,Confirm,FmEditor dialog
+    class NewNote,Confirm,FmEditor,FmInputs dialog
     class Conflict error
     class HistView,CommitList,DiffViewer history
 
@@ -288,7 +292,7 @@ Default mode is **SPLIT**.
 **Edge cases:**
 - No git history → "No version history found"
 - Single commit → FROM shown read-only, diff panel shows message
-- `from === to` → "Select two different commits to compare"
+- FROM or TO unset (the auto-clear makes `from === to` unreachable) → diff panel shows "Select FROM and TO commits to compare."
 - Diff > 5000 lines → truncated with notice
 
 ### Graph Mode
@@ -334,7 +338,7 @@ If no wiki-link path exists between the two notes, a "No wiki-link path found" t
 
 #### HUD Panel
 
-Floating overlay in the bottom-left of the graph canvas. Draggable via its title bar.
+Floating overlay in the bottom-left of the graph canvas. Draggable via its title bar. The panel is composed of section components under `components/hud/` (`StatsSection`, `AppearanceSection`, `SourceSection`, `FilterSection`, `EdgeDensitySection`, `LayoutSection`, `Tip`).
 
 **Display Controls**
 - Semantic similarity threshold (slider range 0.60–0.99)
@@ -433,7 +437,7 @@ Activated with **⌘K** — four modes selectable by prefix:
 | ⌘\ / Ctrl+\ | Switch to Graph mode |
 | ⌘E / Ctrl+E | Enter edit mode (when viewing a note) |
 | ⌘S / Ctrl+S | Save note (when editing) |
-| Esc | Close search dropdown, cancel edit, or deselect graph node |
+| Esc | Close search dropdown or an open dialog, cancel edit |
 | ↑ ↓ (search) | Navigate results |
 | ⏎ (search) | Open selected result |
 | ⌘⏎ (search) | Open selected result in new tab |
@@ -1040,11 +1044,12 @@ parsidion/
 │   │   ├── ReadingPanePanel.tsx      # Read-mode container: ReadingPane wrapper + linked-notes memo (ARC-008)
 │   │   ├── SidebarPanel.tsx          # Sidebar container: FileExplorer + delete-confirmation flow (ARC-008)
 │   │   ├── GraphCanvas.tsx           # Sigma.js WebGL renderer + node right-click menu
-│   │   ├── HUDPanel.tsx              # Graph controls overlay (edge color, node color/size, density, physics)
+│   │   ├── HUDPanel.tsx              # Graph controls overlay compositing the hud/ section components
+│   │   ├── hud/                      # HUD section components (stats, appearance, source, filters, edge density, layout, Tip)
 │   │   ├── FileExplorer.tsx          # Sidebar with folder tree + right-click context menu
 │   │   ├── ReadingPane.tsx           # Markdown renderer + HISTORY toolbar button
 │   │   ├── ReadingPane.test.tsx      # Unit tests for ReadingPane
-│   │   ├── reading-pane/             # ReadingPane sub-components (editor, markdown body, link cluster, empty state)
+│   │   ├── reading-pane/             # ReadingPane sub-components (header, body, markdown renderer, editor, link cluster, delete-confirm dialog, empty state)
 │   │   ├── HistoryView.tsx           # Split-screen git history viewer
 │   │   ├── CommitList.tsx            # Scrollable commit list with FROM/TO selection
 │   │   ├── DiffViewer.tsx            # Diff renderer (unified / split / words modes)
@@ -1059,6 +1064,7 @@ parsidion/
 │   │   ├── ConfirmDialog.tsx         # Reusable confirmation prompt
 │   │   ├── ConflictDialog.tsx        # Edit conflict resolution (take theirs / keep mine / merge)
 │   │   ├── FrontmatterEditor.tsx     # Structured YAML frontmatter editor
+│   │   ├── FrontmatterEditorInputs.tsx # Chip input + related-links input shared by FrontmatterEditor
 │   │   ├── FrontmatterEditor.test.tsx # Unit tests for FrontmatterEditor
 │   │   └── ViewToggle.tsx            # (unused) Legacy Read/Graph mode toggle — replaced by TabBar Graph tab
 │   ├── lib/
@@ -1082,6 +1088,10 @@ parsidion/
 │   │   ├── useGraphReducers.ts       # Sigma node/edge reducers and neighborhood computation
 │   │   ├── useGraphCanvasInteractions.ts # QA-008 node right-click menu actions, path finder (findWikiPath), toast banner
 │   │   ├── useFocusTrap.ts           # Focus-trap hook used by accessible modal dialogs
+│   │   ├── useConfirmDelete.ts       # Shared pending-delete confirmation state (SidebarPanel, ReadingPane)
+│   │   ├── useKeyboardShortcuts.ts   # ARC-210 autocomplete chip-input keyboard protocol shared by tag inputs
+│   │   ├── useNoteContent.ts         # Note-content fetch result shape + cache-aware fetch helpers
+│   │   ├── useNoteEditing.ts         # Reading-pane edit mode: ⌘E/⌘S handlers, frontmatter save/cancel
 │   │   ├── betweenness.ts            # Brandes algorithm for betweenness-centrality node sizing
 │   │   ├── betweenness.test.ts       # Unit tests for betweenness
 │   │   ├── findNote.ts               # Shared async note lookup by stem/path (used by note CRUD + history + diff)
@@ -1091,6 +1101,7 @@ parsidion/
 │   │   ├── vaultFile.ts              # VaultFile type (shared client/server)
 │   │   ├── vaultResolver.ts          # Multi-vault path resolution (server-side, with forbidden-prefix guard)
 │   │   ├── vaultResolver.test.ts     # Unit tests for vaultResolver
+│   │   ├── vaultResolver.cache.test.ts # ARC-209 resolution memoization tests for vaultResolver
 │   │   ├── vaultResolver.parity.test.ts # ENH-005/009 vault-resolution parity — end-to-end check of the Python-delegated resolver (shared fixture)
 │   │   ├── vaultBroadcast.server.ts  # Global EventEmitter for server-side graph:rebuilt events
 │   │   ├── vaultBroadcast.server.test.ts # Unit tests for vaultBroadcast.server

@@ -116,9 +116,10 @@ working without edits:
   alias holds across the `config.local.yaml` overlay (a legacy `par_mem` key
   in the local overlay still overrides `config.yaml`).
 - `search.backend: par-mem` (and `-B par-mem` on the CLI) selects `parsight`.
-- When `parsight.binary` is unset, binary resolution prefers `parsight` on
-  `PATH` and falls back to the legacy `par-mem` command when only that
-  exists (no compat symlink required).
+- When `parsight.binary` is unset (or set to the default name `parsight`),
+  binary resolution prefers `parsight` on `PATH` and falls back to the
+  legacy `par-mem` command when only that exists (no compat symlink
+  required).
 
 ## Score semantics
 
@@ -160,8 +161,10 @@ Two result-shaping behaviors apply on the parsight path:
   `{"action": "list"}` probe as above — the watcher re-indexes on the note
   writes the rebuild just produced); the spawn is skipped with a log line
   when it does (summarizer note writes call `rebuild_index()` and inherit
-  this). `--no-wait` submits the job and exits immediately, so the detached
-  CLI never sits polling a daemon job. NDJSON progress goes to
+  this). `PARSIDION_STATIC_ONLY=1` suppresses the spawn entirely, along
+  with the embeddings rebuild. `--no-wait` submits the job and exits
+  immediately, so the detached CLI never sits polling a daemon job.
+  NDJSON progress goes to
   `~/.claude/logs/parsidion-parsight.log`.
 - **Live watch:** the SessionStart hook fire-and-forgets
   `parsight watch <vault> --hold-token parsidion-<session_id>`; SessionEnd

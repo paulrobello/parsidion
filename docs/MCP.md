@@ -31,7 +31,7 @@ A FastMCP-based MCP server that exposes the Parsidion vault knowledge management
 
 `parsidion-mcp` solves the problem of Claude Desktop agents being unable to directly access the Parsidion vault. The Parsidion vault accumulates project knowledge, debugging solutions, architectural decisions, and reusable patterns across sessions — but Claude Desktop has no native mechanism to read or write those notes.
 
-`parsidion-mcp` bridges this gap by running as a local stdio MCP server. It wraps `vault_common` (the vault's shared library), `vault_search` (the semantic and metadata search engine), and the optional `parsight_backend` (the parsight code-memory bridge) behind eight MCP tools, giving Claude Desktop the same vault access that Claude Code hook scripts enjoy.
+`parsidion-mcp` bridges this gap by running as a local stdio MCP server. It wraps `parsidion.core` (the vault's shared library — `vault_path`, `vault_index`, and friends), `parsidion.vault_search` (the semantic and metadata search engine), and the optional `parsidion.core.parsight_backend` (the parsight code-memory bridge) behind eight MCP tools, giving Claude Desktop the same vault access that Claude Code hook scripts enjoy.
 
 Key capabilities:
 
@@ -47,14 +47,14 @@ The server runs locally only and requires no API keys beyond the Claude API key 
 
 ## Architecture
 
-The diagram below shows the full component topology: Claude Desktop communicates with `parsidion-mcp` over stdio; the server delegates to `vault_common`, `vault_search`, and subprocess-invoked scripts to fulfil each tool call.
+The diagram below shows the full component topology: Claude Desktop communicates with `parsidion-mcp` over stdio; the server delegates to `parsidion.core`, `parsidion.vault_search`, and subprocess-invoked scripts to fulfil each tool call.
 
 ```mermaid
 graph TD
     Desktop["Claude Desktop"]
     MCP["parsidion-mcp<br/>(FastMCP / stdio)"]
     VaultSearch["vault_search<br/>(semantic + metadata)"]
-    VaultCommon["vault_common<br/>(shared library)"]
+    VaultCommon["parsidion.core<br/>(vault_path, vault_index)"]
     ParsightBackend["parsight_backend<br/>(parsight bridge, optional)"]
     ParsightDaemon["parsight daemon<br/>(local HTTP)"]
     ScriptsDir["parsidion scripts/<br/>(resolved from vault_path.__file__)"]
@@ -122,9 +122,9 @@ graph TD
 
 The server entry point in `server.py` creates a `FastMCP` application, registers each tool function wrapped with env-gated OTLP call instrumentation (`metrics.py`; a no-op unless an `OTEL_*` collector endpoint is configured), and calls `mcp.run()` which handles the stdio transport required by Claude Desktop.
 
-Script paths for `rebuild_index`, `vault_doctor`, and `vault_health` resolve from `vault_path.__file__` rather than the module-level `SCRIPTS_DIR` constant. `ops.py` derives its `SCRIPTS_DIR` as `Path(vault_path.__file__).resolve().parent`, so each subprocess runs the same code the MCP server imported via the editable install — not a possibly-drifted `~/.claude/skills/parsidion/scripts/` copy. On Unix this resolves to the same path because the installer symlinks `~/.claude/skills/parsidion` at the repo; on Windows (where the installer copies) the distinction matters.
+Script paths for `rebuild_index`, `vault_doctor`, and `vault_health` resolve from the imported `parsidion.core` package rather than the hardwired `~/.claude/skills/parsidion/scripts` constant. `ops.py` derives its `SCRIPTS_DIR` as `Path(parsidion.core.__file__).resolve().parent.parent.parent` — the scripts root that holds `update_index.py`, `vault_doctor.py`, and `vault_stats.py` — so each subprocess runs the same code the MCP server imported via the editable install, not a possibly-drifted `~/.claude/skills/parsidion/scripts/` copy. On Unix this resolves to the same path because the installer symlinks `~/.claude/skills/parsidion` at the repo; on Windows (where the installer copies) the distinction matters.
 
-Every tool except `code_search` also accepts an optional `vault` parameter (ARC-021) — a vault name from `~/.config/parsidion/vaults.yaml` or a registered vault path (the SEC-P001 allowlist rejects arbitrary absolute paths; only registered vault paths or the default vault path pass) — so multi-vault callers can target a specific vault instead of always hitting the resolver's default. The parameter threads through to `vault_common.resolve_vault(explicit=vault)` for the in-process tools and to a `--vault <path>` argv flag for the subprocess tools.
+Every tool except `code_search` also accepts an optional `vault` parameter (ARC-021) — a vault name from `~/.config/parsidion/vaults.yaml` or a registered vault path (the SEC-P001 allowlist rejects arbitrary absolute paths; only registered vault paths, the default vault path, or a linked git worktree verified against an allowlisted root pass) — so multi-vault callers can target a specific vault instead of always hitting the resolver's default. The parameter threads through to `parsidion.core.vault_path.resolve_vault(explicit=vault)` for the in-process tools and to a `--vault <path>` argv flag for the subprocess tools.
 
 ## Installation
 
@@ -132,7 +132,7 @@ Every tool except `code_search` also accepts an optional `vault` parameter (ARC-
 
 - Python 3.13 or later
 - `uv` (the package manager — install from [docs.astral.sh/uv](https://docs.astral.sh/uv))
-- `parsidion` installed as an editable package with the `[search]` extra. The editable install exposes the `vault_common`, `vault_search`, and `parsight_backend` py-modules; the `[search]` extra pulls in `fastembed`, `sqlite-vec`, and `pillow`
+- `parsidion` installed as an editable package with the `[search]` extra. The editable install exposes the `parsidion.core` package, the `parsidion.vault_search` CLI module, and `parsidion.core.parsight_backend`; the `[search]` extra pulls in `fastembed`, `sqlite-vec`, and `pillow`
 
 > **Note:** Both `parsidion` and `parsidion-mcp` must be editable installs. Non-editable installs are not supported due to the `py-modules` layout of `parsidion`.
 
@@ -324,8 +324,8 @@ By default it produces a compact one-line-per-note index (title, folder, tags) t
 
 **Note selection algorithm:**
 
-1. If `project` is set, collect notes tagged or associated with that project via `vault_common.find_notes_by_project()`
-2. Collect recently modified notes via `vault_common.find_recent_notes(recent_days)`
+1. If `project` is set, collect notes tagged or associated with that project via `vault_index.find_notes_by_project()`
+2. Collect recently modified notes via `vault_index.find_recent_notes(recent_days)`
 3. Merge both sets, deduplicating by path (project notes appear first)
 4. Format as compact index (default) or full summaries (verbose)
 
@@ -403,7 +403,7 @@ Scans all vault notes for structural issues — missing frontmatter fields, inva
 | `limit` | `int \| None` | `None` | Maximum notes to repair (only relevant when `fix=True`) |
 | `vault` | `str \| None` | `None` | Vault reference (name from `vaults.yaml` or absolute path). When `None`, the resolver's default precedence applies |
 
-The following `vault_doctor.py` flags are not exposed: `--dry-run`, `--model`, `--no-state`, `--jobs`, `--timeout`, `--migrate-subfolders`, `--execute`, `--fix-all`, `--fix-tags`, `--fix-sessions`, `--fix-frontmatter`, `--fix-headings`, `--no-fix-headings`, `--migrate-daily-notes`, `--daily-username`, `--strip-prefixes`, `--fix-permissions`, `--only`, `--skip`, `--list-rules`. The server uses the defaults (3 parallel workers, 120-second per-repair timeout).
+The following `vault_doctor.py` flags are not exposed: `--dry-run`, `--model`, `--no-state`, `--jobs`, `--timeout`, `--migrate-subfolders`, `--execute`, `--fix-all`, `--fix-tags`, `--fix-sessions`, `--fix-frontmatter`, `--fix-headings`, `--no-fix-headings`, `--migrate-daily-notes`, `--daily-username`, `--prune-trash`, `--trash-retention-days`, `--strip-prefixes`, `--fix-permissions`, `--only`, `--skip`, `--list-rules`. The server uses the defaults (3 parallel workers, 120-second per-repair timeout).
 
 #### Return Value
 
@@ -500,7 +500,7 @@ The tool first calls `parsight_backend.resolve_parsight_backend()`. If parsight 
 
 `parsidion-mcp` enforces two security boundaries.
 
-**Path containment.** Both `vault_read` and `vault_write` resolve the caller-supplied path against the vault root (obtained via `vault_common.resolve_vault()`) using `Path.resolve()` and `Path.is_relative_to()`. Any path that resolves outside the vault root — including traversal sequences such as `../../etc/passwd` — raises `VaultToolError("path escapes vault root")` immediately. No file system access occurs for rejected paths. On `vault_write`, containment and the segment gate are re-run against the fully resolved path after parent-directory creation, and the leaf file is opened with `O_NOFOLLOW`, so a vault-internal symlink swap between validation and the write cannot redirect the bytes (SEC-P003).
+**Path containment.** Both `vault_read` and `vault_write` resolve the caller-supplied path against the vault root (obtained via `parsidion.core.vault_path.resolve_vault()`) using `Path.resolve()` and `Path.is_relative_to()`. Any path that resolves outside the vault root — including traversal sequences such as `../../etc/passwd` — raises `VaultToolError("path escapes vault root")` immediately. No file system access occurs for rejected paths. On `vault_write`, containment and the segment gate are re-run against the fully resolved path after parent-directory creation, and the leaf file is opened with `O_NOFOLLOW`, so a vault-internal symlink swap between validation and the write cannot redirect the bytes (SEC-P003).
 
 **Local-only operation.** The server and all eight tools operate entirely on the local file system and local SQLite database. The one exception is the optional OTLP metrics export: when `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` (or the generic `OTEL_EXPORTER_OTLP_ENDPOINT`) is set, the server sends telemetry to that collector; without it nothing registers and no network calls occur. The subprocess calls to `update_index.py`, `vault_doctor.py`, and `vault_stats.py` are also local-only (except when `vault_doctor` is run with `fix=True`, in which case `vault_doctor.py` itself invokes the configured prompt AI backend — `claude` by default, or `codex`/`grok` per the `ai.backend` config key — using the system's existing credentials; this is the same behaviour as running `vault_doctor.py` manually from the terminal). The `code_search` tool talks only to the local parsight daemon over HTTP on `127.0.0.1`; it makes no outbound network calls.
 
@@ -517,11 +517,11 @@ uv run pytest
 
 The test suite covers:
 
-- **Unit tests** — each tool module tested with mocked `vault_common`, `vault_search`, and `subprocess.run`
+- **Unit tests** — each tool module tested by patching its own imported dependencies (`vault_path`, `vault_search`, `vault_index.run_index_rebuild`, and `subprocess.run`)
 - **Subprocess tests** — `rebuild_index`, `vault_doctor`, and `vault_health` verified for correct flag construction across all parameter combinations
 - **Path safety tests** — traversal attempts in `vault_read` and `vault_write` confirmed to raise the expected `VaultToolError`
 - **Metrics and server tests** — OTLP endpoint/header resolution, enabled/disabled initialization, and the tool-call instrumentation wrapper verified with an in-memory metric reader
-- **Integration smoke tests** — read one real note and exercise `vault_context`; automatically skipped when the vault is absent
+- **Integration smoke tests** — read a note and exercise `vault_context` against an isolated fixture vault registered through `vaults.yaml`, with no mocks and no dependency on a real vault being present
 
 ### Checkall
 
@@ -553,7 +553,7 @@ parsidion-mcp/
             └── code_search.py # code_search tool (parsight bridge)
 ```
 
-The `parsidion[search]` editable path dependency (declared in `pyproject.toml` under `[tool.uv.sources]`) makes `vault_common`, `vault_search`, and `parsight_backend` directly importable — no `sys.path` manipulation is required in the server code.
+The `parsidion[search]` editable path dependency (declared in `pyproject.toml` under `[tool.uv.sources]`) makes `parsidion.core`, `parsidion.vault_search`, and `parsidion.core.parsight_backend` directly importable — no `sys.path` manipulation is required in the server code.
 
 ## Related Documentation
 

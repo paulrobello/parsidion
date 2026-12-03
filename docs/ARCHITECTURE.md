@@ -44,20 +44,20 @@ An agent-agnostic markdown knowledge vault that gives coding assistants persiste
 - Automatic learning capture at session stop via transcript analysis
 - Automatic learning capture from subagent transcripts via `SubagentStop` hook (vault-explorer and research-agent excluded to prevent recursion)
 - Write-gate filter: transient sessions are skipped rather than saved
-- Hierarchical summarization for long transcripts (chunk → haiku summary → Sonnet note)
+- Hierarchical summarization for long transcripts (chunk summaries from the backend’s small model, followed by note generation with its large model)
 - Automated bidirectional backlinks injected after each new note write
 - Working state snapshots before context compaction; snapshot re-injected after compaction by the SessionStart hook (`source == "compact"`)
 - Per-prompt and per-file vault recall: `UserPromptSubmit` and `PreToolUse` hooks push relevant notes — and triggered `type: rule` directives — into context before the model answers or opens a file
 - Note supersession: retire wrong or replaced notes without deleting them (`vault-supersede`); retired notes are excluded from every retrieval surface and restorable with `--revert`
 - A dedicated research agent that saves findings to the vault
 - Auto-generated lean root index (`CLAUDE.md`) with quick stats, conventions, recent activity, and folder pointers; full tag cloud in `TAGS.md`; detailed per-folder `MANIFEST.md` files
-- Fast metadata search via `note_index` SQLite table in `embeddings.db`, populated on every index rebuild — enables indexed tag/folder/type/project queries without O(n) file walks. Since ENH-021 each row also carries `incoming_stems` (JSON array of source stems, the reverse-link adjacency inverted from every note's `related` field at index time), so graph retrieval reads incoming links per note instead of re-deriving them; empty values (pre-ENH-021 indexes) fall back to deriving the inversion from `related`
+- Fast metadata search via `note_index` SQLite table in `embeddings.db`, updated during index rebuilds when the database exists — enables indexed tag/folder/type/project queries without O(n) file walks. Since ENH-021 each row also carries `incoming_stems` (JSON array of source stems, the reverse-link adjacency inverted from every note's `related` field at index time), so graph retrieval reads incoming links per note instead of re-deriving them; empty values (pre-ENH-021 indexes) fall back to deriving the inversion from `related`
 - Graph retrieval at session start: Tier 1 expands the injected note set with 1-hop wikilink neighbours of selected notes; Tier 2 re-ranks by seed-cluster tag overlap + hubness (default on, configurable via `graph_expand`/`graph_expand_max`/`graph_rerank`)
 - Obsidian graph view with domain-based color grouping
 - Multi-runtime adapter support: Claude Code (primary), Codex CLI (`~/.codex/hooks.json`), Antigravity CLI (`agy`) (`~/.gemini/config/hooks.json`), pi agent (`extensions/pi/parsidion/`), and omp (`install.py connect omp` — reuses the pi extension, installed into `~/.omp/agent/extensions`)
 
 **Runtime requirements:**
-- Python 3.13+ (stdlib only -- no third-party packages)
+- Python 3.13+. The installer, hooks, and core library use only the standard library; the summarizer and optional search, graph, and MCP components have their own dependencies.
 - `uv` for script execution
 - [Obsidian](https://obsidian.md/) for vault browsing and graph view (optional; not required for any core functionality)
 
@@ -79,8 +79,9 @@ graph TB
         VE[Vault Explorer Agent]
         PE[Project Explorer Agent]
         DD[Vault Deduplicator Agent]
-        VC[vault_common.py]
+        VC[parsidion.core]
         SSH[session_start_hook.py]
+        SW[session_stop_wrapper.sh]
         STH[session_stop_hook.py]
         ASH[subagent_stop_hook.py]
         PCH[pre_compact_hook.py]
@@ -120,7 +121,8 @@ graph TB
 
     CC --> Hooks
     Hooks -->|SessionStart| SSH
-    Hooks -->|SessionEnd| STH
+    Hooks -->|SessionEnd| SW
+    SW -->|launches| STH
     Hooks -->|SubagentStop| ASH
     Hooks -->|PreCompact| PCH
     Hooks -->|PostCompact| POCH
@@ -149,7 +151,7 @@ graph TB
     VE -->|searches| Research
     PE -->|dispatches| VE
     PE -->|writes to| Projects
-    DD -->|scans| VC
+    DD -->|uses| VM[vault-merge]
 
     SSH -->|loads context from| Daily
     SSH -->|loads context from| Projects
@@ -197,7 +199,7 @@ graph TB
     class Config,Index,Pending,EMB database
     class Daily,Projects,Languages,Frameworks,Patterns,Debugging,Tools,Research,Knowledge,Rules,Forks,History,Graph,VG neutral
     class CVG alwayson
-    class STH,ASH sessionwrite
+    class SW,STH,ASH sessionwrite
     class VIZ visualizer
 ```
 
@@ -207,11 +209,11 @@ graph TB
 
 **Location:** `PARSIDION-VAULT.md` (repo root) → installed to `~/.claude/PARSIDION-VAULT.md`
 
-An unconditional guidance file loaded every Claude Code session via an `@PARSIDION-VAULT.md` import appended to `~/.claude/CLAUDE.md` by the installer. Unlike the parsidion skill (which requires explicit invocation), this file fires on every session with no trigger needed.
+An unconditional guidance file loaded every Claude Code session via an `@PARSIDION-VAULT.md` import appended to `~/.claude/CLAUDE.md` by the installer. Unlike the parsidion skill, this file loads with no trigger needed.
 
 **What it enforces:**
 
-- **Vault-first debugging:** Before diagnosing any error, extract the key signal (exception class, package name, distinctive message phrase) and search `~/ParsidionVault/Debugging/` via Grep. Widen to `Frameworks/`, `Languages/`, `Projects/` if not found. Apply documented fixes when matched; save new solutions when not.
+- **Vault-first debugging:** Before diagnosing any error, extract the key signal (exception class, package name, distinctive message phrase) and run `vault-search`. For questions that need several notes combined, dispatch `vault-explorer`. Apply documented fixes when matched; save new solutions when not.
 - **Prior-art check:** Before writing non-trivial code, search `Patterns/`, `Frameworks/`, `Languages/`, and `Projects/` for existing implementations. Reuse and adapt proven code from other projects rather than writing from scratch.
 - **Vault organization:** Enforces the subfolder rule (3+ notes sharing a prefix → move to a named subfolder; one level only) and reminds when to rebuild the index.
 - **Saving solutions:** Specifies target folders by solution type (bug fix → `Debugging/`, reusable pattern → `Patterns/`, framework fix → `Frameworks/`, architectural decision → `Projects/<project>/`).
@@ -235,7 +237,7 @@ The skill definition loaded into Claude Code's context. Establishes the philosop
 
 ### Hook Scripts
 
-Python hook scripts execute at different points in coding-agent runtime lifecycles. Claude Code gets the full hook set (`SessionStart`, `SessionEnd`, `SubagentStop`, `PreCompact`, `PostCompact`, `UserPromptSubmit`, `PreToolUse`); Codex gets native `SessionStart`/`Stop`/`SubagentStop`/`UserPromptSubmit`/`PreToolUse` wrappers (note Codex's `timeout` field is in seconds, not milliseconds like Claude's `settings.json`); Antigravity runtime hooks provide `PreInvocation` and `Stop` wrappers registered in `~/.gemini/config/hooks.json` with `--runtime antigravity` or `--runtime all`. All hooks read JSON from stdin, interact with the vault via `vault_common`, and write JSON to stdout. Each hook supports tuneable options via `~/ParsidionVault/config.yaml` and/or CLI arguments (precedence: script defaults → config.yaml → config.local.yaml → CLI args). Antigravity runtime hooks are separate from prompt AI backend selection and do not add a Gemini prompt backend. Gemini has no native subagent lifecycle capture in this first pass.
+Python hook scripts execute at different points in coding-agent runtime lifecycles. Claude Code gets the full hook set (`SessionStart`, `SessionEnd`, `SubagentStop`, `PreCompact`, `PostCompact`, `UserPromptSubmit`, `PreToolUse`); Codex gets native `SessionStart`/`Stop`/`SubagentStop`/`UserPromptSubmit`/`PreToolUse` wrappers (note Codex's `timeout` field is in seconds, not milliseconds like Claude's `settings.json`); Antigravity runtime hooks provide `SessionStart` and `Stop` wrappers registered in `~/.gemini/config/hooks.json` with `--runtime antigravity` or `--runtime all`. All hooks read JSON from stdin, interact with the vault via `parsidion.core`, and write JSON to stdout. Each hook supports tuneable options via `~/ParsidionVault/config.yaml` and/or CLI arguments (precedence: script defaults → config.yaml → config.local.yaml → CLI args). Antigravity runtime hooks are separate from prompt AI backend selection and do not add a Gemini prompt backend. The installer does not register subagent capture for Antigravity.
 
 Transcript compatibility:
 - Claude Code JSONL (`type: "assistant" | "user"`)
@@ -249,7 +251,7 @@ Transcript compatibility:
 
 **Runtime wrappers:** `codex_session_start_hook.py` and `antigravity_session_start_hook.py` set runtime hints and reuse the same context builder for Codex and Antigravity `SessionStart` events.
 
-Fires when a Claude Code, Codex, or Antigravity session begins. Loads relevant vault context into the conversation so the assistant has prior knowledge available immediately.
+Fires when a Claude Code, Codex, or Antigravity session begins. The pi/omp extension invokes the same context builder. Loads relevant vault context into the conversation so the assistant has prior knowledge available immediately.
 
 **CLI flags:** `--ai [MODEL]`, `--max-chars N`, `--verbose`, `--debug`
 
@@ -278,7 +280,7 @@ Fires when a Claude Code, Codex, or Antigravity session begins. Loads relevant v
 2. Ensures vault directories and today's daily note exist
 3. Gathers project-specific notes (by `project` frontmatter field)
 4. Gathers recent notes (modified within last `recent_days` days, configurable)
-5. **Graph retrieval (Tier 1 + Tier 2)** when `graph_expand`/`graph_rerank` are enabled (defaults) and the `note_index` DB is present. Graph metadata is loaded once via `vault_common.load_graph_metadata()`:
+5. **Graph retrieval (Tier 1 + Tier 2)** when `graph_expand`/`graph_rerank` are enabled (defaults) and the `note_index` DB is present. Graph metadata is loaded once via `parsidion.core.note_index.load_graph_metadata()`:
    - **Tier 1 — neighbour expansion** (`graph_expand`, cap `graph_expand_max`): adds up to N 1-hop wikilink neighbours of the selected seed notes (both outgoing and incoming links), best-connected first (highest `incoming_links`). The pre-expansion seed snapshot is captured first so the rerank cluster reflects the intentional selection, not the added neighbours.
    - **Tier 2 — graph-aware rerank** (`graph_rerank`): stable re-sort of the merged candidate list by seed-cluster tag overlap (primary) and `incoming_links` hubness (secondary); notes with no graph signal keep their prior relative order.
    - Both tiers fall back gracefully to the existing retrieval path when `embeddings.db` or `note_index` is absent (no behaviour change for fresh vaults).
@@ -291,18 +293,19 @@ Fires when a Claude Code, Codex, or Antigravity session begins. Loads relevant v
 
 Pass `--ai` (or `--ai <model-id>`) to the hook command, or set `session_start_hook.ai_model` in config.yaml, to enable intelligent note selection via the configured prompt AI backend (`claude-cli`, `codex-cli`, or `grok-cli`; see the `ai` section under [Configuration](#configuration)). When enabled:
 
-1. Collects **all** vault notes as candidates — project-tagged notes first (via `query_note_index` SQLite lookup, with a filesystem-walk fallback), then 1-hop wikilink neighbours of those project notes spliced in by `_enrich_with_graph()` (when `graph_expand` is enabled), then the rest sorted by mtime descending. Tier 2 rerank does not apply in AI mode — the selector ranks the pool itself.
+1. Builds a ranked candidate pool: project-tagged notes first, then 1-hop wikilink neighbours when graph expansion is enabled, then remaining notes ranked by adaptive usefulness, recency, and hubness. The `ai_candidates_max` cap applies before prompt assembly. Tier 2 rerank does not apply in AI mode — the selector ranks the pool itself.
 2. Builds a summarised candidate block (up to 8000 chars) from note titles and first 6 body lines
 3. Sends the prompt through `ai_backend.run_ai_prompt` (the claude-cli path runs `claude -p` with `CLAUDECODE` unset so it can be called from within an active session); timeout is controlled by `session_start_hook.ai_timeout` (default 25 s)
-4. Claude selects and formats the most relevant notes as context (target ≤ `max_chars - 500` chars)
+4. The selected backend ranks and formats the most relevant notes as context (target ≤ `max_chars - 500` chars)
 5. Falls back silently to standard behaviour on timeout, missing binary, or non-zero exit
 
 Default model: the configured backend's small tier (`ai_models.<backend>.small` — e.g. `claude-haiku-4-5-20251001` for claude-cli, `grok-4.6` for grok-cli, which maps both tiers to the same model). Override with `--ai <model-id>` valid for the configured backend, or `session_start_hook.ai_model` in config.yaml.
 
-**Hook timeout:** The installer registers a 60 s SessionStart timeout for every runtime (existing installs with a lower value are raised on reinstall), so no manual `settings.json` edit is needed when using AI mode. AI mode itself is enabled by config (`session_start_hook.ai_model` — what the installer's `--enable-ai` writes into the vault `config.yaml`), not by a command-line flag on the registration. For reference, the registration the installer writes:
+**Hook timeout:** The installer registers a 60 s SessionStart timeout for Claude Code, Codex, and Antigravity (existing installs with a lower value are raised on reinstall), so no manual `settings.json` edit is needed when using AI mode. AI mode itself is enabled by config (`session_start_hook.ai_model` — what the installer's `--enable-ai` writes into the vault `config.yaml`), not by a command-line flag on the registration. For reference, the registration the installer writes:
 
 ```json
 {
+  "type": "command",
   "command": "uv run --no-project ~/.claude/skills/parsidion/scripts/session_start_hook.py",
   "timeout": 60000
 }
@@ -341,7 +344,7 @@ Registered under the Claude `SessionEnd` hook event — fires once when the sess
    - **Patterns** (keywords: "pattern", "best practice", "architecture", etc.)
    - **Config/setup** (keywords: "configured", "installed", "set up", etc.)
 6. Appends a session summary to today's daily note under `## Sessions`
-7. Queues sessions with significant learnings (error_fix, research, or pattern categories) to `pending_summaries.jsonl` for AI-powered summarization. Uses `vault_common.flock_exclusive` (backed by `fcntl.flock` on macOS/Linux; no-op fallback on Windows) for safe concurrent access; deduplicates by `session_id`.
+7. Queues sessions with significant learnings (error_fix, research, or pattern categories) to `pending_summaries.jsonl` for AI-powered summarization. Uses `parsidion.core.vault_fs.flock_exclusive` (backed by `fcntl.flock` on macOS/Linux and `msvcrt.locking` on Windows CPython) for safe concurrent access; deduplicates by `session_id`.
 8. Calls `git_commit_vault` to commit the updated daily note to the vault git repository (respects `git.auto_commit` config)
 9. Auto-launches `summarize_sessions.py` as a detached background process if there are pending entries in the queue and `session_stop_hook.auto_summarize` is `true` (default)
 10. Uses environment variable guards (`CLAUDE_VAULT_STOP_ACTIVE` and `PARSIDION_INTERNAL=1`) to prevent recursive invocation from Parsidion-launched CLI agents
@@ -375,7 +378,7 @@ Fires before Claude Code compacts the conversation context. Snapshots the curren
 **Behavior:**
 1. Reads the last N lines of the JSONL transcript (default 200, configurable via `--lines` or `pre_compact_hook.lines`)
 2. Extracts the most recent user message as a task summary
-3. Extracts file paths mentioned in the transcript (up to 15)
+3. Extracts file paths from transcript tool calls (up to 15) and captures the Git branch and uncommitted files when available
 4. Appends a `## Pre-Compact Snapshot` section to today's daily note
 5. Calls `git_commit_vault` to commit the snapshot (respects `git.auto_commit` config)
 
@@ -400,11 +403,11 @@ Registered under `UserPromptSubmit` for Claude Code and Codex (the same script f
 **Configurable options** (section `user_prompt_submit_hook` in `config.yaml`): `enabled`, `top_k` (3), `max_chars` (1500), `per_note_chars` (350), `min_term_matches` (2 — the distinct-token relevance gate between prompt and note title/tags/stem), `min_prompt_chars` (9 — shorter prompts skip retrieval), `probe_cache_seconds` (300), `recall_timeout_s` (7.0 — the per-prompt parsight budget, bounded so the hook's graceful `{}` exit always beats the host kill), `debug`.
 
 **Behavior:**
-1. Skips entirely when the prompt is shorter than `min_prompt_chars` or the hook is disabled
+1. Skips entirely when the prompt is too short, matches a noise pattern, or the hook is disabled
 2. Probes parsight availability (a failed probe is negative-cached for `probe_cache_seconds`; a budget-burning failed search writes its own cooldown stamp)
 3. Searches via `parsight_search` and gates each hit on distinct-token overlap — parsight RRF scores gate by rank, so `min_score` deliberately does not apply
 4. Loads `type: rule` notes (`core/rule_triggers.py`) and injects those whose `triggers` keywords match the prompt — directives, not recall — leading the body within the same char budget
-5. Injects bounded note excerpts inside the shared untrusted-content framing (SEC-108); never blocks — malformed stdin, any exception, or any retrieval failure prints `{}` and exits 0, with diagnostics on stderr only
+5. Injects bounded note excerpts inside the shared untrusted-content framing (SEC-108); never blocks — malformed stdin, any exception, or retrieval failures without a matching rule print `{}` and exit 0, with diagnostics on stderr only
 
 #### PreToolUse Hook
 
@@ -469,11 +472,11 @@ The note-writing and chunk-summarizer prompts are externalized versioned templat
 | `transcript_tail_lines` | `400` | Transcript lines to read per entry |
 | `transcript_tail_bytes` | `262144` | Byte ceiling on the raw tail; bounds huge-line transcripts (e.g. codex subagent rollouts) so cleaning/chunking cannot explode |
 | `max_cleaned_chars` | `12000` | Maximum characters after cleaning |
-| `ai_timeout` | `null` | Per-summarizer-prompt timeout in seconds (`null` = the backend's own default) |
+| `ai_timeout` | `null` | Per-summarizer-prompt timeout in seconds (`null` = the summarizer's 180 s fallback) |
 | `cluster_model` | `null` | Chunk-model for hierarchical summarization; `null` falls back to `ai_models.<backend>.small` |
-| `dedup_threshold` | `0.80` | Cosine similarity above which a note is considered a near-duplicate and skipped |
+| `dedup_threshold` | `0.80` | Cosine similarity threshold for embedding-based deduplication candidates |
 | `dead_letter_retention_days` | `7` | Prune `dead_letters.jsonl` entries older than N days each run (write-gate skips are retried up to `_MAX_SKIPS` (2) before becoming sticky, so the file grows without this); `<=0` disables pruning |
-| `doctor_timeout` | `600` | Ceiling in seconds for the `--run-doctor` sub-run |
+| `doctor_timeout` | `1800` | Ceiling in seconds for the `--run-doctor` sub-run |
 | `persist` | `null` | Legacy no-op |
 | `rebuild_graph` | `false` | Rebuild visualizer `graph.json` after indexing (same as `--rebuild-graph` CLI flag) |
 | `graph_include_daily` | `false` | Include Daily notes in graph rebuild (same as `--graph-include-daily` CLI flag) |
@@ -482,20 +485,20 @@ The note-writing and chunk-summarizer prompts are externalized versioned templat
 **Behavior:**
 1. Reads entries from `pending_summaries.jsonl`
 2. Pre-processes each transcript via `preprocess_transcript_hierarchical()`: if the cleaned dialogue fits within `max_cleaned_chars`, it is used as-is; if it exceeds the limit, it is split into chunks, each chunk is summarized by the backend small model (or explicit `cluster_model`), and the chunk summaries are concatenated for the final note prompt
-3. **Write-gate filter:** before generating a note, the configured backend evaluates whether the session contains reusable insight. Transient sessions (dead-ends, routine builds, session-specific context) return `{"decision": "skip"}` and are not saved to the vault
-4. **Semantic dedup:** before writing a note, runs `vault_search.py` to check for near-duplicate existing notes (cosine similarity ≥ `dedup_threshold`); skips writing if a near-duplicate is found
-5. Calls the configured prompt AI backend (claude-cli, codex-cli, or grok-cli; up to `max_parallel` parallel tasks) to generate structured notes
-6. **Automated backlinks:** after writing a new note, delegates to `vault_links.add_backlinks_to_existing()` to inject bidirectional `[[wikilinks]]` — updating both the new note's `related` field and matching existing notes
-7. Saves notes to the appropriate vault subfolder (`Debugging/`, `Patterns/`, `Research/`, etc.) with YAML frontmatter
+3. **Deduplication:** finds similar existing notes before prompting the backend, using semantic search plus lexical and in-flight candidates
+4. Calls the configured prompt backend with the transcript and candidate notes, up to `max_parallel` tasks at a time
+5. **Write-gate filter:** applies the backend’s decision to skip the session, merge its insight into an existing note, or return a new note
+6. Saves new notes to the appropriate vault subfolder (`Debugging/`, `Patterns/`, `Research/`, etc.) with YAML frontmatter
+7. **Automated backlinks:** updates the new note’s `related` field and calls `vault_links.add_backlinks_to_existing()` to link existing notes back to it
 8. Removes processed entries from the queue, rebuilds the vault index, and commits via `git_commit_vault`
 
 **When using `ai.backend: claude-cli`, run from a separate terminal** (or with `env -u CLAUDECODE`) because nested Claude CLI invocations are blocked inside Claude Code. Codex-backed summarization uses `codex exec` and grok-backed summarization uses `grok --prompt-file`; neither is affected by the `CLAUDECODE` guard and neither requires the Claude Agent SDK. Run `grok` once interactively to complete its OAuth login before the first grok-backed summarization.
 
 ### Vault Doctor
 
-**Location:** `skills/parsidion/scripts/vault_doctor.py` (thin re-export shim) + the stdlib implementations in the `scripts/doctor/` subpackage (`_state.py`, `check.py`, `cli.py`, `daily.py`, `frontmatter.py`, `graph.py`, `headings.py`, `links.py`, `orchestrator.py`, `permissions.py`, `prefixes.py`, `protocol.py`, `scan.py`, `subfolder.py`, `tags.py`, `trash.py`, `worker.py`).
+**Location:** `skills/parsidion/scripts/vault_doctor.py` (thin re-export shim) + the stdlib implementations in the `skills/parsidion/scripts/parsidion/doctor/` subpackage (`_state.py`, `check.py`, `cli.py`, `daily.py`, `frontmatter.py`, `graph.py`, `headings.py`, `links.py`, `orchestrator.py`, `permissions.py`, `prefixes.py`, `protocol.py`, `scan.py`, `subfolder.py`, `tags.py`, `trash.py`, `worker.py`).
 
-An on-demand diagnostic and repair tool that scans vault notes for structural issues and fixes them via the configured prompt AI backend (small tier by default; `claude -p`, `codex exec`, or `grok --prompt-file` depending on `ai.backend`). As of ARC-008 / QA-003, the original 3,128-line God module was decomposed into focused submodules behind a `Fixer`/`FixMode` protocol; every public and private symbol the original exposed remains importable from `vault_doctor`, so existing `import vault_doctor` callers and test `monkeypatch` sites keep working byte-for-byte. The shim re-exports stdlib modules (`argparse`, `subprocess`, `shutil`, etc.) and `ai_backend` / `vault_common` / `vault_fs` / `vault_links` so monkeypatching `vault_doctor.X` still patches every submodule that did `import X`.
+An on-demand diagnostic and repair tool that scans vault notes for structural issues and fixes them via the configured prompt AI backend (small tier by default; `claude -p`, `codex exec`, or `grok --prompt-file` depending on `ai.backend`). As of ARC-008 / QA-003, the original 3,128-line God module was decomposed into focused submodules behind a `Fixer`/`FixMode` protocol; every public and private symbol the original exposed remains importable from `vault_doctor`, so existing `import vault_doctor` callers and test `monkeypatch` sites keep working byte-for-byte. The shim re-exports doctor functions for existing callers; the implementations import shared dependencies from `parsidion.core`.
 
 **Issue codes detected:**
 
@@ -525,7 +528,7 @@ None of the five are in `REPAIRABLE_CODES`, so the AI repair path is never turne
 
 **Prefix-cluster reorganization:** In `--fix` mode, after per-note repairs, the doctor also scans for groups of flat notes that share a common prefix and should be moved into a subfolder. Two cluster types are detected:
 - **Exact-stem clusters:** one note's stem is the exact prefix of 2+ sibling notes (e.g. `gpu-voxel-ray-marching-optimizations`, `gpu-voxel-ray-marching-optimizations-0853`, …) — relationship is unambiguous, so these bypass the AI generic-word filter and are moved immediately.
-- **First-word clusters:** 3+ notes share the same first `-`-delimited word; these are sent to the configured prompt AI backend (small tier) to filter out generic words before moves are applied.
+- **First-word clusters:** 3+ notes share the same first `-`-delimited word, and the longest common word prefix names the subfolder. The configured prompt backend vets these clusters; unvetted clusters are not moved.
 
 Notes are moved, wikilinks in all vault notes are updated, `doctor_state.json` is wiped for moved notes, and the vault index is rebuilt. Requires `PREFIX_CLUSTER_MIN = 3` notes per cluster (configurable in source).
 
@@ -605,7 +608,7 @@ A Claude Code agent definition (runs on Sonnet) that conducts technical research
 **Workflow:**
 1. Dispatches `vault-explorer` agent with the research topic to check for existing knowledge — proceeds to web research only for gaps not covered by existing notes
 2. Uses NotebookLM (if available) for deep synthesis of source material
-3. Uses Brave Search for web research; falls back to `mcpl search "search"` to find alternative search tools when Brave hits rate limits
+3. Uses Brave Search for web research; on Brave rate limits, looks for alternative search tools via `mcpl` only when that CLI is installed
 4. Fetches raw HTML via `agentchrome dom get-html "css:html"`, pipes through `~/.claude/skills/parsidion/scripts/html-to-md.py` to get clean noise-free markdown (curl + html-to-md.py as fallback if agentchrome fails)
 5. **Always** saves a vault note to the appropriate subfolder with YAML frontmatter — regardless of whether a project-specific destination (e.g. `docs/RESEARCH-NOTES.md` <!-- doc-path: example -->) was also requested
 6. If a project-specific doc was requested, also saves there (following the project style guide, no frontmatter)
@@ -699,7 +702,7 @@ A Claude Code agent definition (runs on Haiku) that scans `~/ParsidionVault/` fo
 
 ### Vault Common Library
 
-**Location:** the stdlib library implementations in `skills/parsidion/scripts/parsidion/core/` (`yaml_lite.py`, `vault_config.py`, `vault_schema.py`, `vault_path.py`, `vault_fs.py`, `vault_index.py`, `vault_hooks.py`, `vault_adaptive.py`, `vault_links.py`, `vault_constants.py`, `vault_metrics.py`, `vault_health.py`, `subproc_util.py`, `ai_backend.py`, `parsight_backend.py`, `transcript_reader.py`, `otlp_metrics.py`, `rule_triggers.py`). The former flat re-export shims (`vault_common.py`, `vault_config.py`, …) were retired in ARC-200 step 2: each `parsidion/<name>.py` file remains in the wheel as a raising stub whose ImportError names its `parsidion.core.*` replacement. `core/transcript_reader.py` is the unified byte-bounded transcript tail reader (ENH-018) and `core/vault_schema.py` is the typed config schema every config default derives from (ARC-007).
+**Location:** the stdlib library implementations in `skills/parsidion/scripts/parsidion/core/` (`yaml_lite.py`, `frontmatter.py`, `note_index.py`, `note_docs.py`, `vault_config.py`, `vault_schema.py`, `vault_path.py`, `vault_fs.py`, `vault_index.py`, `vault_hooks.py`, `vault_adaptive.py`, `vault_links.py`, `vault_constants.py`, `vault_metrics.py`, `vault_health.py`, `subproc_util.py`, `ai_backend.py`, `parsight_backend.py`, `transcript_reader.py`, `otlp_metrics.py`, `rule_triggers.py`). The former flat re-export shims (`vault_common.py`, `vault_config.py`, …) were retired in ARC-200 step 2: each `parsidion/<name>.py` file remains in the wheel as a raising stub whose ImportError names its `parsidion.core.*` replacement. `core/transcript_reader.py` is the unified byte-bounded transcript tail reader (ENH-018) and `core/vault_schema.py` is the typed config schema every config default derives from (ARC-007).
 
 The shared utility library used by all hook scripts and the index generator. Uses only Python stdlib (no third-party dependencies). As of ARC-005, the implementation has been split into focused sub-modules; ARC-004 moved these implementations into the `core/` subpackage and added `tests/test_stdlib_only.py` (ARC-201 moved everything under the `parsidion.*` namespace and ARC-200 step 2 retired the re-export shims behind which the split originally hid), which enforces the stdlib-only constraint by importing every `core/*` module and hook in a fresh interpreter with 12 third-party modules (`rich`, `fastembed`, `sqlite_vec`/`sqlitevec`, `anyio`, `yaml`/`pyyaml`, `numpy`, `PIL`/`pillow`, `requests`, `aiohttp`) poisoned in `sys.modules` — a forbidden import, even a transitive one, fails the gate.
 
@@ -707,7 +710,7 @@ The shared utility library used by all hook scripts and the index generator. Use
 
 | Function | Purpose |
 |----------|---------|
-| `parse_frontmatter()` | Regex-based YAML frontmatter parser |
+| `parse_frontmatter()` | Parse the supported YAML frontmatter subset (implemented in `core/frontmatter.py`) |
 | `get_body()` | Returns markdown content after frontmatter |
 | `extract_title()` | Extract H1 heading or stem as the note title |
 | `get_embeddings_db_path()` | Return the path to `embeddings.db` |
@@ -729,12 +732,12 @@ The shared utility library used by all hook scripts and the index generator. Use
 | `slugify()` | Convert text to kebab-case filename |
 | `all_vault_notes()` | Return all `.md` files in the vault (excluding `EXCLUDE_DIRS`) |
 | `git_commit_vault()` | Stage and commit vault changes; respects `git.auto_commit` config |
-| `load_config()` | Load and cache `config.yaml` from `VAULT_ROOT` |
+| `load_config()` | Load and cache `config.yaml` plus the local overlay for the selected vault |
 | `get_config()` | Look up a config value by section/key with fallback default |
 | `env_without_claudecode()` | Return `os.environ` copy with `CLAUDECODE` unset and `PARSIDION_INTERNAL=1` set for Parsidion-launched CLI agents; `_SAFE_ENV_KEYS` allowlist forwards `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`, `ANTHROPIC_DEFAULT_{HAIKU,SONNET,OPUS}_MODEL`, `API_TIMEOUT_MS`, and `HTTPS_PROXY`/`HTTP_PROXY` so proxy/org/Bedrock configurations reach subprocesses |
 | `apply_configured_env_defaults()` | Populate missing Anthropic-compatible runtime env vars from `~/ParsidionVault/config.yaml` `anthropic_env`; real environment variables still win |
-| `flock_exclusive()` | Acquire an exclusive file lock (`fcntl.flock` on POSIX; no-op on Windows) |
-| `flock_shared()` | Acquire a shared file lock (`fcntl.flock` on POSIX; no-op on Windows) |
+| `flock_exclusive()` | Acquire an exclusive file lock (`fcntl.flock` on POSIX, `msvcrt.locking` on Windows CPython) |
+| `flock_shared()` | Acquire a shared lock on POSIX, or an exclusive lock on Windows CPython |
 | `funlock()` | Release a file lock |
 | `parse_transcript_lines()` | Extract assistant texts from JSONL transcript lines |
 | `detect_categories()` | Keyword heuristic scanner returning category→excerpt mappings |
@@ -755,28 +758,28 @@ The shared utility library used by all hook scripts and the index generator. Use
 | `TRANSCRIPT_CATEGORIES` | Keyword lists for four learning categories (error_fix, research, pattern, config_setup) |
 | `TRANSCRIPT_CATEGORY_LABELS` | Human-readable labels for category keys |
 
-**Configuration system:** `load_config()` reads `~/ParsidionVault/config.yaml` on first call, deep-merges an optional `config.local.yaml` overlay (always gitignored) over it section-by-section, and caches the merged result for the process lifetime via `functools.lru_cache`. The file is parsed by `_parse_config_yaml()`, a stdlib-only YAML section walker that handles one level of nesting (section headers with nested key-value pairs); its scalar/comment tokenization comes from `core/yaml_lite.py` (see the shared YAML subset note below). `get_config(section, key, default)` provides the lookup API used by all hooks and the summarizer; `validate_config()` is available as a standalone helper that returns a list of human-readable warnings. Anthropic-compatible transport settings can also be defined in `anthropic_env` using their real env var names (for example `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, and `API_TIMEOUT_MS`), with precedence **environment > `anthropic_env` > default behavior**.
+**Configuration system:** `load_config()` reads the selected vault’s `config.yaml` on first call, deep-merges an optional `config.local.yaml` overlay (always gitignored) over it section-by-section, and caches the merged result for the process lifetime via `functools.lru_cache`. The file is parsed by `_parse_config_yaml()`, a stdlib-only YAML section walker that handles section keys and nested mappings such as `ai_models`; its scalar/comment tokenization comes from `core/yaml_lite.py` (see the shared YAML subset note below). `get_config(section, key, default)` provides the lookup API used by all hooks and the summarizer; `validate_config()` is available as a standalone helper that returns a list of human-readable warnings. Anthropic-compatible transport settings can also be defined in `anthropic_env` using their real env var names (for example `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, and `API_TIMEOUT_MS`), with precedence **environment > `anthropic_env` > default behavior**.
 
-**Shared YAML subset (ENH-024):** `core/yaml_lite.py` is the single home of the YAML subset this project understands — the token-level rules (key/value splitting, quote stripping, scalar coercion, inline `[a, b]` arrays, quote-aware `# comment` stripping, and the dump/quoting policy that makes emitted values round-trip) shared by the three former hand-rolled dialects: the `config.yaml` parser (`vault_config._parse_config_yaml`), the note frontmatter parser (`vault_index.parse_frontmatter` / `serialize_frontmatter`), and the `vaults.yaml` reader (`vault_path.read_vaults_yaml`). This subset — not YAML 1.2 — is the only YAML the project parses or emits; new syntax must be added there, with tests, in one place rather than as a fourth private dialect. `tests/test_yaml_lite.py` covers every quoting/comment/array rule, and differential fixtures under `tests/fixtures/yaml_lite/` pin each consumer's parse output byte-for-byte against the pre-consolidation parsers.
+**Shared YAML subset (ENH-024):** `core/yaml_lite.py` is the single home of the YAML subset this project understands — the token-level rules (key/value splitting, quote stripping, scalar coercion, inline `[a, b]` arrays, quote-aware `# comment` stripping, and the dump/quoting policy that makes emitted values round-trip) shared by the three former hand-rolled dialects: the `config.yaml` parser (`vault_config._parse_config_yaml`), the note frontmatter parser (`frontmatter.parse_frontmatter` / `serialize_frontmatter`), and the `vaults.yaml` reader (`vault_path.read_vaults_yaml`). This subset — not YAML 1.2 — is the only YAML the project parses or emits; new syntax must be added there, with tests, in one place rather than as a fourth private dialect. `tests/test_yaml_lite.py` covers every quoting/comment/array rule, and differential fixtures under `tests/fixtures/yaml_lite/` pin each consumer's parse output byte-for-byte against the pre-consolidation parsers.
 
 **Design decisions:**
 - No external dependencies (stdlib only) for maximum portability in hook contexts
 - Custom YAML parser via regex rather than importing `pyyaml`; the config parser (`_parse_config_yaml`) is similarly stdlib-only
 - File walking excludes `.obsidian/`, `Templates/`, `.git/`, `.trash/`, `TagsRoutes/`
-- ARC-005 split: implementation lives in 18 focused sub-modules inside `parsidion/core/` (the former `vault_common.py` re-export facade was retired in ARC-200 step 2) (`vault_config`, `vault_schema`, `vault_constants`, `vault_path`, `vault_fs`, `vault_index`, `vault_hooks`, `vault_adaptive`, `vault_links`, `vault_metrics`, `vault_health`, `subproc_util`, `yaml_lite`, plus `ai_backend`, `parsight_backend`, `transcript_reader`, `otlp_metrics`, `rule_triggers`) to reduce per-file LOC and improve maintainability. `core/rule_triggers.py` loads and matches `type: rule` note triggers, shared by the UserPromptSubmit and PreToolUse hooks
+- ARC-005 split: implementation lives in focused submodules inside `parsidion/core/` (the former `vault_common.py` re-export facade was retired in ARC-200 step 2) (`vault_config`, `vault_schema`, `vault_constants`, `vault_path`, `vault_fs`, `vault_index`, `vault_hooks`, `vault_adaptive`, `vault_links`, `vault_metrics`, `vault_health`, `subproc_util`, `yaml_lite`, `frontmatter`, `note_index`, `note_docs`, plus `ai_backend`, `parsight_backend`, `transcript_reader`, `otlp_metrics`, `rule_triggers`) to reduce per-file LOC and improve maintainability. `core/rule_triggers.py` loads and matches `type: rule` note triggers, shared by the UserPromptSubmit and PreToolUse hooks
 
 ### Index Generator
 
 **Location:** `skills/parsidion/scripts/update_index.py`
 
-Rebuilds `~/ParsidionVault/CLAUDE.md` and `TAGS.md` by scanning all vault notes. Includes a PID singleton guard (`~/ParsidionVault/index.pid`) that exits immediately if another instance is already running, preventing concurrent index rebuilds.
+Rebuilds the vault’s `CLAUDE.md`, `TAGS.md`, and folder manifests from indexed note metadata when available, or parses notes directly on the full-build path. Includes a PID singleton guard (`~/ParsidionVault/index.pid`) that exits immediately if another instance is already running, preventing concurrent index rebuilds.
 
 **Output:**
 - Lean root `CLAUDE.md` with sections: **Quick Stats** (note count, last updated, vault health, stale count), **Top Tags** (top 20), **Recent Activity** (last 7 days, max 20), **Folders** (counts with MANIFEST pointers)
 - `TAGS.md` with full tag cloud (frequency-sorted) and machine-readable tag list (used by the summarizer to avoid duplicating tags)
 - **Staleness markers:** notes with zero incoming wikilinks AND older than 30 days are flagged `[STALE?]` in MANIFEST listings and the Quick Stats stale count. Notes are never auto-deleted — only surfaced for review.
 - **Per-folder `MANIFEST.md` files:** a table-format index (Note | Tags | Summary) written inside each subfolder after every rebuild, allowing quick orientation within a domain without loading the full root index. Stale notes are marked with ⚠️.
-- **`note_index` DB upsert:** after writing `CLAUDE.md`, calls `_write_note_index_to_db()` to upsert all note metadata rows into `embeddings.db` and prune rows for deleted notes. Rows include the `incoming_stems` reverse-link adjacency (ENH-021): after all notes' outgoing `related` links are parsed, the indexer inverts the map in one pass and stores each note's source stems as a JSON array — the full re-inversion each run keeps the column correct across incremental rebuilds too. No-op when `embeddings.db` does not yet exist; all DB errors are silently swallowed so a database failure never aborts the indexer.
+- **`note_index` DB upsert:** incremental mode updates `note_index` before the docs are rendered, and full mode calls `_write_note_index_to_db()` after rendering to upsert note metadata and prune deleted rows. Rows include the `incoming_stems` reverse-link adjacency (ENH-021): after all notes' outgoing `related` links are parsed, the indexer inverts the map in one pass and stores each note's source stems as a JSON array — the full re-inversion each run keeps the column correct across incremental rebuilds too. The write is a no-op when `embeddings.db` does not yet exist; if the background embeddings build creates the database during the run, the indexer populates it before exiting.
 
 ### Metadata Query (vault-search filter mode)
 
@@ -784,12 +787,12 @@ Rebuilds `~/ParsidionVault/CLAUDE.md` and `TAGS.md` by scanning all vault notes.
 
 `vault-search` operates in four modes depending on arguments:
 
-- **Semantic mode** (positional `QUERY`): embeds the query with fastembed and retrieves top-K notes by cosine similarity. Results include a `score` field.
+- **Semantic mode** (positional `QUERY`): queries parsight when selected and available, or embeds the query with fastembed and retrieves top-K notes by cosine similarity. Results include a `score` field.
 - **Metadata mode** (filter flags, no `QUERY`): queries the `note_index` table in `embeddings.db` using SQL. Results set `score` to `null`.
 - **Full-text body search** (`--grep`/`-G` flag): scans note bodies for a regex/literal pattern. `--grep-case` enables case-sensitive matching. Results set `score` to `null`. Can be combined with metadata filters (e.g. `vault-search --grep "pattern" -f Patterns`).
 - **Interactive TUI** (`--interactive`/`-i`): curses-based interface with real-time search results, keyboard navigation, and editor integration. Results update as you type.
 
-All modes produce the same JSON output structure. The `vault-explorer` agent uses metadata mode as its Tier 2 search step (after semantic, before grep fallback).
+Noninteractive modes produce the same JSON output structure when JSON output is selected. The `vault-explorer` agent uses metadata mode as its Tier 2 search step (after semantic, before grep fallback).
 
 **Output formats** (all modes):
 
@@ -845,7 +848,7 @@ All modes produce the same JSON output structure. The `vault-explorer` agent use
 | `VAULT_SEARCH_LIMIT` | Max metadata results |
 | `VAULT_SEARCH_MODEL` | fastembed model ID |
 
-**Graceful degradation:** returns `[]` when `embeddings.db` is absent or `note_index` table does not exist.
+**Graceful degradation:** metadata queries fall back to a file walk when the index is unavailable, and semantic search returns `[]` when neither retrieval backend is available.
 
 **Optional parsight backend:** when the external parsight code-memory daemon is installed and the vault is indexed, `search.backend: auto` (default) routes semantic-mode queries to parsight's hybrid BM25+vector+graph retrieval instead of this local cosine-similarity path, with silent fallback to embeddings on any failure. See [docs/PARSIGHT.md](PARSIGHT.md) for configuration, score semantics, and the degradation matrix. _(parsight itself is not yet publicly available — coming soon; the local embeddings path is the always-on default until it ships.)_
 
@@ -853,7 +856,7 @@ All modes produce the same JSON output structure. The `vault-explorer` agent use
 
 ### Vault Links Library
 
-**Location:** `skills/parsidion/scripts/parsidion/vault_links.py`
+**Location:** `skills/parsidion/scripts/parsidion/core/vault_links.py`
 
 A shared stdlib-only module that encapsulates all backlink operations. Refactored out of `summarize_sessions.py` so the same logic is available to `parsidion-mcp` without code duplication.
 
@@ -874,7 +877,7 @@ A shared stdlib-only module that encapsulates all backlink operations. Refactore
 
 **Location:** `skills/parsidion/scripts/parsidion/vault_new.py` · Global command: `vault-new` (after `--install-tools`)
 
-Scaffolds a new vault note from the appropriate template, pre-populating frontmatter fields. Eliminates the need to manually copy templates and fill in boilerplate.
+Scaffolds a new vault note with pre-populated frontmatter, a title, and a placeholder body.
 
 **CLI flags:**
 
@@ -886,7 +889,7 @@ Scaffolds a new vault note from the appropriate template, pre-populating frontma
 | `--tags TAGS` | Comma-separated tag list |
 | `--open` | Open the new note in `$EDITOR` after creation |
 
-**Behavior:** Selects the matching template from `TEMPLATES_DIR`, writes the file to the correct vault subfolder, and optionally opens it. Uses `slugify()` from `vault_common` to derive the filename from the title.
+**Behavior:** Derives the filename with `_build_slug()`, resolves the target folder from the vault’s taxonomy, writes the note, and optionally opens it.
 
 #### vault-stats
 
@@ -958,11 +961,11 @@ Scans all vault notes for near-duplicate pairs using embedding similarity. Repor
 
 The contradiction-detection companion to `vault-merge` (which merges near-duplicates). Clusters notes by embedding similarity, then asks the configured prompt AI backend whether any pair within a cluster makes mutually-exclusive claims, and persists the findings to `conflicts/report.json`. <!-- doc-path: example -->
 
-**Usage:** `vault-conflicts [--threshold SCORE] [--top N] [--vault PATH] [--scan-only] [--json] [--no-ai]`
+**Usage:** `vault-conflicts [--threshold SCORE] [--top N] [--vault PATH] [--scan-only] [--json] [--no-ai] [--execute]`
 
-By default, scans for contradictions then launches the interactive curses TUI to review them. `--scan-only` writes `conflicts/report.json` and exits without the TUI; `--json` prints the report as JSON and exits; `--no-ai` runs clustering only without calling the AI backend. The cluster-size cap is fixed at 8 notes per cluster.
+Every run scans and writes `conflicts/report.json`. When the scan finds contradictions, the interactive terminal UI opens unless `--scan-only` or `--json` is set; `--json` also prints the report to stdout. `--no-ai` runs clustering only without calling the AI backend. Review actions preview changes by default; pass `--execute` to apply keep-A or keep-B choices through supersession. The detector considers up to eight notes from each cluster.
 
-Stdlib-only (no third-party dependencies). Falls back gracefully when `embeddings.db` is absent or `vault-search` is not installed.
+Pairwise similarity uses `sqlite-vec` when available and falls back to Python cosine similarity. Without embeddings there are no candidate clusters.
 
 #### vault-review
 
@@ -1077,7 +1080,7 @@ The `update_index.py` indexer and `summarize_sessions.py` summarizer both accept
 
 A [FastMCP](https://github.com/jlowin/fastmcp)-based MCP server that exposes vault read, write, search, and maintenance operations to Claude Desktop and any MCP-capable client. Documented in detail in [MCP.md](MCP.md).
 
-**Purpose:** Claude Desktop has no native mechanism to access the vault. `parsidion-mcp` bridges this gap by running as a local stdio MCP server, wrapping `vault_common` and `vault_search` behind eight MCP tools.
+**Purpose:** Claude Desktop has no native mechanism to access the vault. `parsidion-mcp` bridges this gap by running as a local stdio MCP server, wrapping `parsidion.core` and the vault CLIs behind eight MCP tools.
 
 **Eight tools exposed:**
 
@@ -1097,7 +1100,7 @@ A [FastMCP](https://github.com/jlowin/fastmcp)-based MCP server that exposes vau
 ```bash
 cd parsidion-mcp
 uv tool install --editable .
-# Then add to Claude Desktop's MCP config: parsidion-mcp stdio
+# Then add to Claude Desktop's MCP config: parsidion-mcp
 ```
 
 ### Obsidian Integration
@@ -1403,7 +1406,7 @@ taxonomy:
 ```
 <!-- config-reference:end -->
 
-**Model defaults:** Model selection is tier-based: hooks use `ai_models.<backend>.small` and the summarizer uses `ai_models.<backend>.large` for `summarizer.model: null` / `cluster_model: null`. The `defaults` section keeps only the legacy `haiku_model` (a fallback for scripts that have not migrated to tiers; `sonnet_model` is no longer read). Hook scripts (`session_start_hook.py`, `session_stop_hook.py`) use the backend small tier when AI mode is enabled unless `ai_model` is explicitly set. Anthropic-compatible transport settings (API key, base URL, proxy, timeouts) can be defined in `anthropic_env` using their real env var names, with precedence **environment > `anthropic_env` > default behavior**.
+**Model defaults:** Model selection is tier-based: hooks use `ai_models.<backend>.small` and the summarizer uses `ai_models.<backend>.large` when `summarizer.model` is null and `ai_models.<backend>.small` when `summarizer.cluster_model` is null. The `defaults` section keeps only the legacy `haiku_model` (a fallback for scripts that have not migrated to tiers; `sonnet_model` is no longer read). Hook scripts (`session_start_hook.py`, `session_stop_hook.py`) use the backend small tier when AI mode is enabled unless `ai_model` is explicitly set. Anthropic-compatible transport settings (API key, base URL, proxy, timeouts) can be defined in `anthropic_env` using their real env var names, with precedence **environment > `anthropic_env` > default behavior**.
 
 **`git.auto_commit`:** When `false`, `git_commit_vault()` returns immediately without staging or committing. This disables all automatic vault git commits across hooks and the summarizer.
 
@@ -1433,7 +1436,11 @@ sequenceDiagram
     PCH->>V: Write snapshot to Daily/
     CC->>POCH: PostCompact
     POCH->>V: Read today's daily note
-    POCH-->>CC: additionalContext (Pre-Compact Snapshot)
+    POCH->>V: Log whether a snapshot was found
+    POCH-->>CC: {}
+    CC->>SSH: SessionStart (source: compact)
+    SSH->>V: Read latest pre-compact snapshot
+    SSH-->>CC: additionalContext (vault context and snapshot)
 
     Note over CC: Context compacted, session resumes with restored context...
 
@@ -1470,8 +1477,8 @@ sequenceDiagram
     VE->>V: Search existing vault notes
     V-->>VE: Ranked matches
     VE-->>RA: Answer + Sources (or "no notes found")
-    RA->>WS: Brave Search (+ mcpl fallback if rate-limited)
-    RA->>WS: agentchrome fetch (Web Fetch fallback)
+    RA->>WS: Brave Search (optional alternative tool on rate limits)
+    RA->>WS: agentchrome fetch (curl or Web Fetch fallback)
     WS-->>RA: Source content
     RA->>V: Always save vault note with frontmatter
     RA->>IDX: Rebuild vault index
@@ -1598,83 +1605,88 @@ parsidion/
 └── skills/parsidion/
     ├── SKILL.md                     # Skill definition
     ├── scripts/
-    │   ├── core/                    # ARC-004 stdlib implementations (18 modules) — the canonical import surface
-    │   │   ├── vault_config.py      # Config loading, YAML parsing, validation
-    │   │   ├── vault_schema.py      # Typed config schema — single source of truth for defaults (ARC-007)
-    │   │   ├── vault_constants.py   # Shared constants
-    │   │   ├── vault_path.py        # Path resolution, vault constants, secure logging
-    │   │   ├── vault_fs.py          # File locking, pending queue, git, daily notes
-    │   │   ├── vault_index.py       # Frontmatter parsing, note search, context building
-    │   │   ├── vault_hooks.py       # Hook event logging, env helpers, transcript analysis
-    │   │   ├── vault_adaptive.py    # Per-note usefulness tracking, last-seen state
-    │   │   ├── vault_links.py       # Shared backlink operations
-    │   │   ├── vault_metrics.py     # Stdlib-only data layer for vault analytics
-    │   │   ├── vault_health.py      # Composite vault health-score data layer (ENH-007)
-    │   │   ├── subproc_util.py      # Shared subprocess helpers
-    │   │   ├── yaml_lite.py         # Shared YAML-subset tokenizer (ENH-024: config, frontmatter, vaults.yaml)
-    │   │   ├── ai_backend.py        # Backend-neutral prompt AI helpers (ARC-006 moved under the stdlib gate)
-    │   │   ├── parsight_backend.py  # Optional parsight code-memory bridge (ARC-006)
-    │   │   ├── transcript_reader.py # Unified byte-bounded transcript tail reader (ENH-018)
-    │   │   ├── otlp_metrics.py      # OTLP usage telemetry from hooks and vault CLIs (config `otlp` section)
-    │   │   └── rule_triggers.py     # type: rule trigger loading/matching (UserPromptSubmit + PreToolUse hooks)
-    │   ├── session_start/           # ARC-006 focused submodules extracted from session_start_hook.py
-    │   │   ├── ai_selector.py       # AI note selection (candidate pool, backend prompt, fallback)
-    │   │   ├── context.py           # Context assembly (compact one-line index / verbose summaries)
-    │   │   ├── graph_retrieval.py   # Tier 1 neighbour expansion + Tier 2 graph-aware rerank
-    │   │   └── seed_selection.py    # Project + recent seed note gathering
-    │   ├── doctor/                  # ARC-008 vault_doctor implementation (17 focused submodules)
-    │   │   ├── _state.py            # Constants, data model, shared state
-    │   │   ├── check.py             # Per-note issue scanner
-    │   │   ├── cli.py               # Argparse CLI entry point
-    │   │   ├── daily.py             # Daily-note migration
-    │   │   ├── frontmatter.py       # Frontmatter repair
-    │   │   ├── graph.py             # Reindex + stale-commit hooks
-    │   │   ├── headings.py          # Heading/self-ref auto-fix
-    │   │   ├── links.py             # Broken-wikilink repair + semantic candidates
-    │   │   ├── orchestrator.py      # Scan-and-repair driver
-    │   │   ├── permissions.py       # File mode/secret-file hardening
-    │   │   ├── prefixes.py          # Redundant-prefix stripper
-    │   │   ├── protocol.py          # Fixer / FixMode protocol
-    │   │   ├── scan.py              # Read-only vault scan (vault_health + vault-conflicts reuse)
-    │   │   ├── subfolder.py         # Prefix-cluster migration
-    │   │   ├── tags.py              # Tag/session dedup
-    │   │   ├── trash.py             # .trash pruning (--prune-trash) + TRASH_SIZE finding
-    │   │   └── worker.py            # Per-note repair worker
-    │   ├── summarizer/              # ARC-009 summarize_sessions helpers (11 modules: _state_const, dead_letter, dedup, failure, lock, notes, pipeline, progress, prompt, queue, transcript)
-    │   ├── cli/                     # ARC-005 decomposed CLI implementations (one subpackage per God-file CLI)
-    │   │   ├── index/               # update_index.py split (parse, build, render, db, graph, models, cli, _common)
-    │   │   ├── merge/               # vault_merge.py split (scan, lookup, preview, frontmatter, ai_helpers, display, index)
-    │   │   ├── search/              # vault_search.py split (embeddings, metadata, format, _common)
-    │   │   └── stats/               # vault_stats.py split (health, rollups, dashboard, operations, graph, overview, summary, cli, _common)
-    │   ├── vault_common.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.{vault_config,vault_path,vault_fs,vault_index,vault_hooks,vault_adaptive}
-    │   ├── vault_config.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_config
-    │   ├── vault_path.py            # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_path
-    │   ├── vault_fs.py              # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_fs
-    │   ├── vault_index.py           # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_index
-    │   ├── vault_hooks.py           # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_hooks
-    │   ├── vault_adaptive.py        # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_adaptive
-    │   ├── vault_links.py           # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_links
-    │   ├── vault_constants.py       # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_constants
-    │   ├── vault_metrics.py         # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_metrics
-    │   ├── vault_health.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_health (ENH-007)
-    │   ├── subproc_util.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.subproc_util
-    │   ├── transcript_reader.py     # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.transcript_reader (ENH-018)
+    │   ├── parsidion/               # Importable Python package
+    │   │   ├── core/                # Standard-library implementations
+    │   │   │   ├── vault_config.py      # Config loading, YAML parsing, validation
+    │   │   │   ├── vault_schema.py      # Typed config schema — single source of truth for defaults (ARC-007)
+    │   │   │   ├── vault_constants.py   # Shared constants
+    │   │   │   ├── vault_path.py        # Path resolution, vault constants, secure logging
+    │   │   │   ├── vault_fs.py          # File locking, pending queue, git, daily notes
+    │   │   │   ├── vault_index.py       # Frontmatter parsing, note search, context building
+    │   │   │   ├── vault_hooks.py       # Hook event logging, env helpers, transcript analysis
+    │   │   │   ├── vault_adaptive.py    # Per-note usefulness tracking, last-seen state
+    │   │   │   ├── vault_links.py       # Shared backlink operations
+    │   │   │   ├── vault_metrics.py     # Stdlib-only data layer for vault analytics
+    │   │   │   ├── vault_health.py      # Composite vault health-score data layer (ENH-007)
+    │   │   │   ├── subproc_util.py      # Shared subprocess helpers
+    │   │   │   ├── yaml_lite.py         # Shared YAML-subset tokenizer (ENH-024: config, frontmatter, vaults.yaml)
+    │   │   │   ├── frontmatter.py     # Note frontmatter parser and serializer
+    │   │   │   ├── note_index.py      # SQLite note metadata and incremental updates
+    │   │   │   ├── note_docs.py       # Render index documents from stored metadata
+    │   │   │   ├── ai_backend.py        # Backend-neutral prompt AI helpers (ARC-006 moved under the stdlib gate)
+    │   │   │   ├── parsight_backend.py  # Optional parsight code-memory bridge (ARC-006)
+    │   │   │   ├── transcript_reader.py # Unified byte-bounded transcript tail reader (ENH-018)
+    │   │   │   ├── otlp_metrics.py      # OTLP usage telemetry from hooks and vault CLIs (config `otlp` section)
+    │   │   │   └── rule_triggers.py     # type: rule trigger loading/matching (UserPromptSubmit + PreToolUse hooks)
+    │   │   ├── session_start/           # ARC-006 focused submodules extracted from session_start_hook.py
+    │   │   │   ├── ai_selector.py       # AI note selection (candidate pool, backend prompt, fallback)
+    │   │   │   ├── context.py           # Context assembly (compact one-line index / verbose summaries)
+    │   │   │   ├── graph_retrieval.py   # Tier 1 neighbour expansion + Tier 2 graph-aware rerank
+    │   │   │   └── seed_selection.py    # Project + recent seed note gathering
+    │   │   ├── doctor/                  # ARC-008 vault_doctor implementation (17 focused submodules)
+    │   │   │   ├── _state.py            # Constants, data model, shared state
+    │   │   │   ├── check.py             # Per-note issue scanner
+    │   │   │   ├── cli.py               # Argparse CLI entry point
+    │   │   │   ├── daily.py             # Daily-note migration
+    │   │   │   ├── frontmatter.py       # Frontmatter repair
+    │   │   │   ├── graph.py             # Reindex + stale-commit hooks
+    │   │   │   ├── headings.py          # Heading/self-ref auto-fix
+    │   │   │   ├── links.py             # Broken-wikilink repair + semantic candidates
+    │   │   │   ├── orchestrator.py      # Scan-and-repair driver
+    │   │   │   ├── permissions.py       # File mode/secret-file hardening
+    │   │   │   ├── prefixes.py          # Redundant-prefix stripper
+    │   │   │   ├── protocol.py          # Fixer / FixMode protocol
+    │   │   │   ├── scan.py              # Read-only vault scan (vault_health + vault-conflicts reuse)
+    │   │   │   ├── subfolder.py         # Prefix-cluster migration
+    │   │   │   ├── tags.py              # Tag/session dedup
+    │   │   │   ├── trash.py             # .trash pruning (--prune-trash) + TRASH_SIZE finding
+    │   │   │   └── worker.py            # Per-note repair worker
+    │   │   ├── summarizer/              # ARC-009 summarize_sessions helpers (11 modules: _state_const, dead_letter, dedup, failure, lock, notes, pipeline, progress, prompt, queue, transcript)
+    │   │   ├── cli/                     # ARC-005 decomposed CLI implementations (one subpackage per God-file CLI)
+    │   │   │   ├── index/               # update_index.py split (parse, build, render, db, graph, models, cli, _common)
+    │   │   │   ├── merge/               # vault_merge.py split (scan, lookup, preview, frontmatter, ai_helpers, display, index)
+    │   │   │   ├── search/              # vault_search.py split (embeddings, metadata, format, _common)
+    │   │   │   └── stats/               # vault_stats.py split (health, rollups, dashboard, operations, graph, overview, summary, cli, _common)
+    │   │   ├── vault_common.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.{vault_config,vault_path,vault_fs,vault_index,vault_hooks,vault_adaptive}
+    │   │   ├── vault_config.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_config
+    │   │   ├── vault_path.py            # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_path
+    │   │   ├── vault_fs.py              # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_fs
+    │   │   ├── vault_index.py           # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_index
+    │   │   ├── vault_hooks.py           # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_hooks
+    │   │   ├── vault_adaptive.py        # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_adaptive
+    │   │   ├── vault_links.py           # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_links
+    │   │   ├── vault_constants.py       # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_constants
+    │   │   ├── vault_metrics.py         # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_metrics
+    │   │   ├── vault_health.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_health (ENH-007)
+    │   │   ├── subproc_util.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.subproc_util
+    │   │   ├── transcript_reader.py     # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.transcript_reader (ENH-018)
+    │   │   ├── vault_search.py          # Unified search CLI: semantic (QUERY), metadata (--tag/--folder/...), or body search (--grep); implementation split into cli/search/
+    │   │   ├── vault_tui.py             # Interactive curses TUI (extracted from vault_search.py)
+    │   │   ├── vault_new.py             # CLI to scaffold vault notes from templates (vault-new)
+    │   │   ├── vault_stats.py           # Analytics CLI for vault health and activity (vault-stats); implementation split into cli/stats/
+    │   │   ├── vault_export.py          # CLI to export notes as HTML or zip (vault-export)
+    │   │   ├── vault_merge.py           # CLI to merge two vault notes (vault-merge); implementation split into cli/merge/
+    │   │   ├── vault_conflicts.py       # CLI to detect contradictory notes (vault-conflicts)
+    │   │   ├── vault_review.py          # Curses TUI to review pending_summaries.jsonl (vault-review)
+    │   │   ├── vault_supersede.py       # CLI to retire/restore notes via the supersession contract (vault-supersede)
+    │   │   ├── ai_backend.py            # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.ai_backend (claude-cli, codex-cli, grok-cli)
+    │   │   ├── parsight_backend.py      # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.parsight_backend (availability probe + subprocess transport)
+    │   │   ├── agent_adapter.py         # Adapter registry driving hooks + connect/disconnect for claude/codex/antigravity/pi/omp + opt-in external drop-ins (ARC-020, ENH-006)
+    │   │   ├── agent_pipeline.py    # Shared session-end persistence and summarizer launch
+    │   │   ├── note_schema.py           # Single source of truth for note types, folders, required fields (ENH-008)
+    │   │   ├── prompt_templates.py      # Strict-variable loader for versioned prompt templates under templates/prompts/
+    │   │   └── vault_embed_serve.py     # Persistent embedding service (AF_UNIX socket, controlled by embeddings.service_enabled)
     │   ├── vault_resolve.py         # ENH-009 canonical vault-resolver CLI for non-Python callers (visualizer delegates here)
-    │   ├── vault_search.py          # Unified search CLI: semantic (QUERY), metadata (--tag/--folder/...), or body search (--grep); implementation split into cli/search/
-    │   ├── vault_tui.py             # Interactive curses TUI (extracted from vault_search.py)
-    │   ├── vault_new.py             # CLI to scaffold vault notes from templates (vault-new)
-    │   ├── vault_stats.py           # Analytics CLI for vault health and activity (vault-stats); implementation split into cli/stats/
-    │   ├── vault_export.py          # CLI to export notes as HTML or zip (vault-export)
-    │   ├── vault_merge.py           # CLI to merge two vault notes (vault-merge); implementation split into cli/merge/
-    │   ├── vault_conflicts.py       # CLI to detect contradictory notes (vault-conflicts)
-    │   ├── vault_review.py          # Curses TUI to review pending_summaries.jsonl (vault-review)
-    │   ├── vault_supersede.py       # CLI to retire/restore notes via the supersession contract (vault-supersede)
-    │   ├── ai_backend.py            # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.ai_backend (claude-cli, codex-cli, grok-cli)
-    │   ├── parsight_backend.py      # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.parsight_backend (availability probe + subprocess transport)
-    │   ├── agent_adapter.py         # Adapter registry driving hooks + connect/disconnect for claude/codex/antigravity/pi/omp + opt-in external drop-ins (ARC-020, ENH-006)
-    │   ├── note_schema.py           # Single source of truth for note types, folders, required fields (ENH-008)
-    │   ├── prompt_templates.py      # Strict-variable loader for versioned prompt templates under templates/prompts/
-    │   ├── vault_embed_serve.py     # Optional persistent embedding service (ENH-003; AF_UNIX socket, opt-in via embeddings.service_enabled)
     │   ├── html-to-md.py            # HTML → clean markdown (PEP 723; used by research agent)
     │   ├── session_start_hook.py    # SessionStart hook
     │   ├── session_stop_wrapper.sh  # SessionEnd hook wrapper (immediate ack + nohup detach)
@@ -1682,7 +1694,7 @@ parsidion/
     │   ├── codex_session_start_hook.py # Codex SessionStart wrapper
     │   ├── codex_stop_hook.py       # Codex Stop wrapper
     │   ├── codex_subagent_stop_hook.py # Codex SubagentStop wrapper (mirrors codex_stop_hook.py)
-    │   ├── antigravity_session_start_hook.py # Antigravity PreInvocation wrapper
+    │   ├── antigravity_session_start_hook.py # Antigravity SessionStart wrapper (accepts legacy PreInvocation payloads)
     │   ├── antigravity_session_end_hook.py # Antigravity Stop wrapper
     │   ├── subagent_stop_hook.py    # SubagentStop hook (async, captures subagent learnings)
     │   ├── pre_compact_hook.py      # PreCompact hook
@@ -1774,7 +1786,8 @@ parsidion/
 stateDiagram-v2
     [*] --> Detected: SessionEnd hook detects learning
     [*] --> Manual: User/agent creates note
-    Detected --> Created: Write to vault folder
+    Detected --> Queued: Append to pending_summaries.jsonl
+    Queued --> Created: Summarizer writes a new note
     Manual --> Created: Write with frontmatter
     Created --> Indexed: update_index.py
     Indexed --> Loaded: SessionStart hook
@@ -1802,7 +1815,7 @@ stateDiagram-v2
 
 ### Incremental Index Path (ENH-067)
 
-Write paths (`SessionEnd`, the summarizer, the `post-merge` hook) no longer rebuild `note_index` from scratch. `update_index.py` defaults to incremental mode: an `index_state` table in `embeddings.db` records each note's mtime and content sha, and a run re-parses only notes whose mtime changed and whose sha differs. Added, changed, and removed notes are applied, and incoming-link counts and `incoming_stems` of their link targets are updated in the same SQLite transaction (reverse-link propagation). Fallback triggers (missing or corrupt `index_state`, schema marker mismatch, `EXCLUDE_DIRS` change) self-heal by running the full rebuild and log an `IndexFallback` event to `hook_events.log`. `--full` forces the full rebuild and `search.incremental_note_index: false` makes it the default. The database update re-parses only changed notes (the vault walk in the diff and the reverse-link re-inversion still scale with vault size), but `CLAUDE.md`/`TAGS.md`/`MANIFEST.md` generation still reads every note, so end-to-end the run was measured about 2x faster (2.9 s vs 5.9 s) on a 16.5k-note vault. Making doc generation O(changed) is the ENH-067 follow-up (card 01a1e674). Known divergence from `--full`: untouched notes keep their stored `is_stale` value until a full rebuild or a neighbor edit.
+Index rebuilds triggered by the summarizer or the vault’s `post-merge` hook use the same incremental path as a direct `update_index.py` run. `update_index.py` defaults to incremental mode: an `index_state` table in `embeddings.db` records each note's mtime and content sha, and a run re-parses only notes whose mtime changed and whose sha differs. Added, changed, and removed notes are applied, and incoming-link counts and `incoming_stems` of their link targets are updated in the same SQLite transaction (reverse-link propagation). Fallback triggers (missing or corrupt `index_state`, schema marker mismatch, `EXCLUDE_DIRS` change) self-heal by running the full rebuild and log an `IndexFallback` event to `hook_events.log`. `--full` forces the full rebuild and `search.incremental_note_index: false` makes it the default. The vault walk and reverse-link re-inversion still scale with vault size. After updating the database, incremental mode renders `CLAUDE.md`, `TAGS.md`, and the `MANIFEST.md` files from the indexed rows without reparsing unchanged notes; if those rows cannot be read, the indexer falls back to parse-based rendering. Known divergence from `--full`: untouched notes keep their stored `is_stale` value until a full rebuild or a neighbor edit.
 
 ## Obsidian Graph View
 

@@ -156,6 +156,8 @@ uv run install.py disconnect omp      # remove the omp extension only
 | `--graph-include-daily` | Include Daily folder notes in the nightly graph rebuild (use with `--rebuild-graph`) |
 | `--vault-username NAME` | Username suffix for per-user daily notes (`Daily/YYYY-MM/DD-{username}.md`); written to `vault.username` in `config.yaml` so it persists across sessions. Defaults to `$USER` when not set. The interactive installer prompts for this |
 | `--create-vaults-config` | Create `~/.config/parsidion/vaults.yaml` for multi-vault support (see [Multi-Vault Support](#multi-vault-support)) |
+| `--vault-name NAME` | Name to register the vault under in `vaults.yaml` (default: the vault directory name) |
+| `--no-set-default` | Register the vault in `vaults.yaml` without changing the `default:` entry (for secondary vaults) |
 | `--migrate-vault` | Rename legacy `~/ClaudeVault` to `~/ParsidionVault` and leave `~/ClaudeVault` as a compatibility symlink |
 | `--no-legacy-vault-symlink` | With `--migrate-vault`, skip creating the compatibility symlink |
 | `--uninstall` | Remove installed skill, agents, hook registrations, and launchd plist / cron job |
@@ -212,7 +214,7 @@ A markdown vault-based knowledge management system that replaces flat runtime me
 
 **Auto-triggering:** The skill includes YAML frontmatter with a description that enables automatic invocation when users mention saving knowledge, checking notes, or persisting findings across sessions.
 
-The skill ships ~135 Python modules (hooks, CLIs, and library code across the flat script layer and the `core`/`summarizer`/`doctor`/`cli`/`session_start` subpackages) and 11 note templates (daily, project, language, framework, pattern, debugging, tool, research, knowledge, fork, rule). The full per-script catalogue — purpose, public API surface, and which component consumes each one — lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) under **Component Details**, alongside the vault directory layout, the Obsidian graph color-group table, and the data-flow diagrams.
+The skill ships ~140 Python modules (hooks, CLIs, and library code across the flat script layer and the `core`/`summarizer`/`doctor`/`cli`/`session_start` subpackages) and 11 note templates (daily, project, language, framework, pattern, debugging, tool, research, knowledge, fork, rule). The full per-script catalogue — purpose, public API surface, and which component consumes each one — lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) under **Component Details**, alongside the vault directory layout, the Obsidian graph color-group table, and the data-flow diagrams.
 
 The default vault structure:
 
@@ -314,6 +316,8 @@ All hooks read `<resolved vault>/config.yaml` for settings (see [Configuration](
 | PreCompact | `pre_compact_hook.py` | 10 s | `pre_compact_hook` | Configurable transcript lines |
 | PostCompact | `post_compact_hook.py` | 10 s | — | Logs whether today's daily note holds a Pre-Compact Snapshot (`snapshot_found` in `hook_events.log`); always emits `{}` — PostCompact stdout is not injected into model context (doc-verified 2026-11-10). Snapshot re-injection happens in `session_start_hook.py` (SessionStart `source="compact"`) |
 | SubagentStop | `subagent_stop_hook.py` | async | `subagent_stop_hook` | Non-blocking; skips agents listed in `excluded_agents` |
+| UserPromptSubmit | `user_prompt_submit_hook.py` | 15 s | `user_prompt_submit_hook` | Injects vault recall before each turn |
+| PreToolUse | `pre_tool_use_hook.py` | 10 s | `pre_tool_use_hook` | Injects matching rule notes for file tools; entry matcher `Read\|Edit` |
 
 Transcript compatibility for stop hooks:
 - Claude Code JSONL (`type: "assistant" | "user"`)
@@ -343,7 +347,7 @@ An interactive web application for exploring and navigating the vault through du
 **Key features:**
 - Multi-tab browsing (up to 20 tabs, state persisted to localStorage)
 - Collapsible file explorer sidebar with nested folder tree
-- Unified **⌘K** search across titles, tags, and folders (no server round-trips)
+- Unified **⌘K** search across titles, tags, and folders (lexical results are computed client-side; `?semantic` queries call the search API)
 - Graph HUD panel: semantic threshold slider, node-type filters, physics controls, live stats
 - Pre-computed `graph.json` from vault embeddings — no live queries during navigation
 
@@ -387,7 +391,7 @@ An optional MCP server that exposes Parsidion vault operations to **Claude Deskt
 | `vault_write` | Create or overwrite a vault note |
 | `vault_context` | Return a session-start-style context block (compact index or verbose summaries) |
 | `rebuild_index` | Rebuild `CLAUDE.md`, `MANIFEST.md` files, and the `note_index` SQLite table |
-| `vault_doctor` | Scan vault notes for structural issues; optionally repair them; `--fix-sessions` detects multi-note sessions |
+| `vault_doctor` | Scan vault notes for structural issues; optionally repair them (`fix`, `errors_only`, `limit` parameters) |
 | `vault_health` | Composite 0–100 vault-health score across eight dimensions (index freshness, queue, graph, metadata, embeddings, tags, files, hook latency) with concrete next-action commands; subprocess wrapper around `vault-stats --health --json` (ENH-007) |
 | `code_search` | Search a parsight-indexed repository's code graph by natural language; requires the [parsight](docs/PARSIGHT.md) backend (returns a clear error if parsight is unavailable) |
 
@@ -448,10 +452,10 @@ session_stop_hook:     # Queue + auto-summarize: ai_model, auto_summarize, auto_
                        # transcript_tail_lines, pi_transcript_tail_lines
 subagent_stop_hook:    # Subagent capture: enabled, min_messages, excluded_agents
 pre_compact_hook:      # lines (transcript tail to snapshot)
-user_prompt_submit:    # Prompt recall: enabled, top_k, max_chars, per_note_chars, min_term_matches,
-                       # min_prompt_chars, probe_cache_seconds, recall_timeout_s, debug
-pre_tool_use:          # Pre-tool recall (Read|Edit): enabled, top_k, max_chars, per_note_chars,
-                       # min_term_matches, cache_seconds, parsight, recall_timeout_s, debug
+user_prompt_submit_hook:  # Prompt recall: enabled, top_k, max_chars, per_note_chars, min_term_matches,
+                          # min_prompt_chars, probe_cache_seconds, recall_timeout_s, debug
+pre_tool_use_hook:        # Pre-tool recall (Read|Edit): enabled, top_k, max_chars, per_note_chars,
+                          # min_term_matches, cache_seconds, parsight, recall_timeout_s, debug
 summarizer:            # model, max_parallel, transcript_tail_lines/bytes, max_cleaned_chars,
                        # cluster_model, dedup_threshold, dead_letter_retention_days
 ai:                    # backend: auto | claude-cli | codex-cli | grok-cli | none
@@ -474,6 +478,7 @@ adaptive_context:      # enabled, decay_days
 transcripts:           # tail_lines, tail_bytes, max_line_bytes (transcript reading)
 vault:                 # username (Daily/YYYY-MM/DD-{username}.md suffix)
 adapters:              # load_external (opt-in ~/.config/parsidion/adapters/*.py drop-ins, ENH-006)
+taxonomy:              # folders, default_folder (custom note folder taxonomy)
 ```
 
 For the full per-key reference (every option with type, default, and description), see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) under **[Configuration](docs/ARCHITECTURE.md#configuration)**. The shipped template at `~/.claude/skills/parsidion/templates/config.yaml` is the canonical commented reference; copy it into your vault to get started.
@@ -487,7 +492,7 @@ Codex mode uses the Codex CLI and its normal authentication path. Parsidion does
 
 ## Multi-Vault Support
 
-Parsidion supports multiple isolated vaults per machine — separate work from personal notes, give each codebase its own knowledge base, or share a team vault while keeping a private one. Every vault-aware tool (`vault-search`, `vault-stats`, `vault-doctor`, `build_embeddings.py`, etc.) and every lifecycle hook accepts a `--vault PATH_OR_NAME` flag, and a `vaults.yaml` registry maps friendly names to paths.
+Parsidion supports multiple isolated vaults per machine — separate work from personal notes, give each codebase its own knowledge base, or share a team vault while keeping a private one. Every vault-aware tool (`vault-search`, `vault-stats`, `vault-doctor`, `build_embeddings.py`, etc.) accepts a `--vault PATH_OR_NAME` flag; lifecycle hooks take no `--vault` flag and instead resolve their vault from the session's project directory. A `vaults.yaml` registry maps friendly names to paths.
 
 The full setup walkthrough (`--create-vaults-config`), the vault-aware tool and hook tables, and the four-step default vault resolution order have moved to a dedicated guide:
 
@@ -552,7 +557,7 @@ If no `.git` directory is present, all git operations are silent no-ops.
 
 ## Usage
 
-The vault ships eight global CLI tools (installed by `--install-tools`) plus the maintenance scripts under `skills/parsidion/scripts/`. The full command-by-command reference (every `vault-stats` mode, every `vault-doctor` flag, every `vault-merge`/`vault-conflicts`/`vault-export` option, the `VAULT_SEARCH_*` env-var table, the trigger eval, the programmatic `vault_common` API, and the install/uninstall commands) lives in a dedicated guide:
+The vault ships eight global CLI tools (installed by `--install-tools`) plus the maintenance scripts under `skills/parsidion/scripts/`. The full command-by-command reference (every `vault-stats` mode, every `vault-doctor` flag, every `vault-merge`/`vault-conflicts`/`vault-export` option, the `VAULT_SEARCH_*` env-var table, the trigger eval, the programmatic `parsidion.core` API, and the install/uninstall commands) lives in a dedicated guide:
 
 ➜ **[docs/USAGE.md](docs/USAGE.md)**
 

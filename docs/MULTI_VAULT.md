@@ -44,7 +44,7 @@ Installing to a custom path also registers the vault: `uv run install.py --vault
 
 ## Using Multiple Vaults
 
-All vault tools accept a `--vault` flag specifying the target vault; every tool except the two path-only scripts at the end of the table below also accepts the short form `-V`:
+All vault tools accept a `--vault` flag specifying the target vault; every tool except `build_graph.py` and `vault_embed_serve.py` also accepts the short form `-V`:
 
 ```bash
 # Search in a specific vault
@@ -128,10 +128,10 @@ uv run --no-project ~/.claude/skills/parsidion/scripts/summarize_sessions.py --a
 | `build_embeddings.py` | Yes — path or name |
 | `update_index.py` | Yes — path or name |
 | `summarize_sessions.py` | Yes — path or name |
-| `build_graph.py` | Yes — path only |
+| `build_graph.py` | Yes — path or name |
 | `vault_embed_serve.py` | Yes — path only (required) |
 
-The `vault-*` names are global commands installed by `uv tool install --editable ".[tools]"`. The rest are scripts run via `uv run --no-project ~/.claude/skills/parsidion/scripts/<name>.py`.
+The `vault-*` names are global commands installed by `uv tool install --editable ".[tools]"`. The rest are scripts run via `uv run --no-project ~/.claude/skills/parsidion/scripts/<name>.py`, except `vault_embed_serve.py`, which lives under `scripts/parsidion/` and is normally auto-spawned by `vault_search` rather than run by hand.
 
 Two hosted surfaces are vault-aware as well: every `parsidion-mcp` tool except `code_search` takes an optional per-call `vault` argument (a name from `vaults.yaml` or a registered vault path, per the allowlist note below), and the visualizer resolves named vaults from the same registry, taking its default from the `default:` key in `vaults.yaml` (the `VAULT_ROOT` environment variable is only a fallback when no default is configured). See [MCP.md](MCP.md) and [VISUALIZER.md](VISUALIZER.md).
 

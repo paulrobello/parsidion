@@ -334,15 +334,17 @@ capability, not just recall speed.</div>
       <div class="slide-title">Frontmatter: Getting the Trigger Right</div>
 
       <div class="claude-response">
-        The <span class="hl-amber">description</span> field is the agent's only auto-invocation surface. It must fire broadly enough to catch proactive research moments, but never so broadly that it fires on unrelated tasks. Four concrete scenarios were chosen.
+        The <span class="hl-amber">description</span> field is the agent's only auto-invocation surface. It must fire broadly enough to catch proactive research moments, but never so broadly that it fires on unrelated tasks. Six concrete scenarios were chosen.
       </div>
 
-      <div class="section-label">The four trigger scenarios</div>
+      <div class="section-label">The six trigger scenarios</div>
       <div class="checklist">
-        <div class="check-item"><span class="ck num">1</span><span><em>User exploring new tech</em> — "I'm thinking about using WebGL for 3D rendering"</span></div>
-        <div class="check-item"><span class="ck num">2</span><span><em>User mentions unfamiliar APIs</em> — "I need to implement signed distance functions"</span></div>
-        <div class="check-item"><span class="ck num">3</span><span><em>User debugging complex issue</em> — "I'm getting shader compilation errors with GLSL"</span></div>
-        <div class="check-item"><span class="ck num">4</span><span><em>Beginning a new project</em> — "Let's start building a fractal renderer"</span></div>
+        <div class="check-item"><span class="ck num">1</span><span><em>User explicitly requests research</em> — "research online about X, create a comprehensive report"</span></div>
+        <div class="check-item"><span class="ck num">2</span><span><em>User asks for a survey</em> — "survey the landscape of vector databases"</span></div>
+        <div class="check-item"><span class="ck num">3</span><span><em>User exploring new tech</em> — "I'm thinking about using WebGL for 3D rendering"</span></div>
+        <div class="check-item"><span class="ck num">4</span><span><em>User mentions unfamiliar APIs</em> — "I need to implement signed distance functions"</span></div>
+        <div class="check-item"><span class="ck num">5</span><span><em>User debugging complex issue</em> — "I'm getting shader compilation errors with GLSL"</span></div>
+        <div class="check-item"><span class="ck num">6</span><span><em>Beginning a new project</em> — "Let's start building a fractal renderer"</span></div>
       </div>
 
       <div class="code-block"><span class="fn">model:</span> <span class="str">sonnet</span>   <span class="cm"># synthesis + judgment, not just lookup</span>
@@ -354,12 +356,12 @@ capability, not just recall speed.</div>
       <div class="slide-title">Step 1: Vault-First Search</div>
 
       <div class="claude-response">
-        The agent checks the vault before touching the web. It dispatches <span class="hl-purple">vault-explorer</span>, which now uses a three-tier fast-path: <span class="hl-cyan">semantic search</span> (vault_search.py, MRR 0.889) → <span class="hl-purple">metadata search</span> (vault-search filter mode, note_index table) → grep-based fallback. DB-absent is handled gracefully at every tier.
+        The agent checks the vault before touching the web. It dispatches <span class="hl-purple">vault-explorer</span>, which now uses a three-tier fast-path: <span class="hl-cyan">semantic search</span> (vault-search, MRR 0.700) → <span class="hl-purple">metadata search</span> (vault-search filter mode, note_index table) → grep-based fallback. DB-absent is handled gracefully at every tier.
       </div>
 
       <div class="section-label">vault-explorer 7-step procedure (dispatched)</div>
       <div class="code-block"><span class="cm"># Step 1: Semantic search — intent-aware</span>
-<span class="fn">vault_search.py</span> <span class="str">"QUERY"</span> --json  <span class="cm"># ≥3 results (score ≥ 0.35) → done</span>
+<span class="fn">vault-search</span> <span class="str">"QUERY"</span> --json  <span class="cm"># ≥3 results (score ≥ 0.35) → done</span>
 
 <span class="cm"># Step 2: Metadata search — indexed sub-ms DB query</span>
 <span class="fn">vault-search</span> --tag TAG --folder Patterns  <span class="cm"># ≥3 results → done</span>
@@ -414,7 +416,7 @@ capability, not just recall speed.</div>
         <div>
           <div class="section-label" style="margin-bottom:6px;">Content extraction</div>
           <ul class="feature-list" style="font-size:12px; gap:5px;">
-            <li><code>agentchrome page html</code> → <code>html-to-md</code> pipeline</li>
+            <li><code>agentchrome dom get-html "css:html"</code> → <code>html-to-md.py</code> pipeline</li>
             <li class="cyan">Strips nav, banners, cookie notices — preserves code fences</li>
             <li class="green">Fallback: <code>curl -sL URL | html-to-md -</code></li>
             <li class="yellow">Flag conflicts — document both perspectives</li>
@@ -433,7 +435,7 @@ source is a blog/forum rather than official documentation.</div>
       <div class="slide-title">YAML Frontmatter Standard</div>
 
       <div class="claude-response">
-        Every vault note must have frontmatter that the indexer, vault-explorer, and summarizer can all parse. Six required fields — no optional fields in the core set so that notes are always machine-readable without conditional handling.
+        Every vault note must have frontmatter that the indexer, vault-explorer, and summarizer can all parse. Seven required fields — no optional fields in the core set so that notes are always machine-readable without conditional handling.
       </div>
 
       <div class="section-label">Canonical form</div>
@@ -446,10 +448,11 @@ source is a blog/forum rather than official documentation.</div>
   - <span class="str">https://example.com/docs</span>
 <span class="fn">related:</span>
   - <span class="str">"[[related-note-name]]"</span>    <span class="cm"># at least one — no orphan notes</span>
+<span class="fn">provenance:</span> <span class="str">imported</span>            <span class="cm"># web-synthesized research notes</span>
 <span class="kw">---</span></div>
 
       <div class="output success">✓ No orphan notes: related must contain at least one [[wikilink]]
-✓ type drives vault subfolder routing + graph color assignment</div>
+✓ type drives vault subfolder routing; tags drive graph color groups</div>
     </div>
 
     <!-- ── Slide 8: Documentation Structure Template ── -->
@@ -491,12 +494,12 @@ Examples: webgl-ray-marching.md  ·  fastapi-middleware-auth.md  ·  rust-lifeti
       <div class="slide-title">File Organization Rules</div>
 
       <div class="section-label">Vault routing by content type</div>
-      <div class="output" style="font-size:11.5px;">Language-specific      → ~/ClaudeVault/Languages/
-Framework / library    → ~/ClaudeVault/Frameworks/
-Tool / CLI / package   → ~/ClaudeVault/Tools/
-General research       → ~/ClaudeVault/Research/
-Design patterns        → ~/ClaudeVault/Patterns/
-Error patterns / fixes → ~/ClaudeVault/Debugging/</div>
+      <div class="output" style="font-size:11.5px;">Language-specific      → ~/ParsidionVault/Languages/
+Framework / library    → ~/ParsidionVault/Frameworks/
+Tool / CLI / package   → ~/ParsidionVault/Tools/
+General research       → ~/ParsidionVault/Research/
+Design patterns        → ~/ParsidionVault/Patterns/
+Error patterns / fixes → ~/ParsidionVault/Debugging/</div>
 
       <div class="section-label">Three invariants</div>
       <div class="checklist">
@@ -606,8 +609,8 @@ $ grep -c "research-agent" ~/.claude/CLAUDE-VAULT.md
         <div class="check-item"><span class="ck">✓</span><span>Vault check — no existing ray marching notes found</span></div>
         <div class="check-item"><span class="ck">✓</span><span>NotebookLM: created "Research: WebGL ray marching", deep search started (background)</span></div>
         <div class="check-item"><span class="ck">✓</span><span>Brave Search: 8 sources — iquilezles.org, MDN WebGL2, Shadertoy docs, Khronos specs</span></div>
-        <div class="check-item"><span class="ck">✓</span><span>Saved: <code>~/ClaudeVault/Research/webgl-ray-marching.md</code> (confidence: high)</span></div>
-        <div class="check-item"><span class="ck">✓</span><span>Saved: <code>~/ClaudeVault/Research/sdf-primitives.md</code> (confidence: high)</span></div>
+        <div class="check-item"><span class="ck">✓</span><span>Saved: <code>~/ParsidionVault/Research/webgl-ray-marching.md</code> (confidence: high)</span></div>
+        <div class="check-item"><span class="ck">✓</span><span>Saved: <code>~/ParsidionVault/Research/sdf-primitives.md</code> (confidence: high)</span></div>
         <div class="check-item"><span class="ck">✓</span><span>Index rebuilt — 2 new notes indexed</span></div>
       </div>
 
@@ -634,15 +637,15 @@ $ grep -c "research-agent" ~/.claude/CLAUDE-VAULT.md
           <div class="section-label" style="margin-top:12px; margin-bottom:6px;">Key design decisions</div>
           <ul class="feature-list" style="font-size:12px; gap:5px;">
             <li>Sonnet model — synthesis over speed</li>
-            <li class="cyan">4-scenario proactive trigger</li>
-            <li class="yellow">24h staleness check on vault index</li>
+            <li class="cyan">6-scenario proactive trigger</li>
+            <li class="yellow">Semantic search gated on embeddings.db presence</li>
             <li class="green">Non-blocking NotebookLM pattern</li>
           </ul>
         </div>
         <div>
           <div class="section-label" style="margin-bottom:6px;">Standards defined</div>
           <ul class="feature-list" style="font-size:12px; gap:5px;">
-            <li>6-field YAML frontmatter (no orphan notes)</li>
+            <li>7-field YAML frontmatter (no orphan notes)</li>
             <li class="cyan">9-section documentation template</li>
             <li class="yellow">6-folder vault routing by content type</li>
             <li class="green">3-invariant file organization</li>

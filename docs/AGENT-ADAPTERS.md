@@ -54,15 +54,15 @@ Held by `AgentAdapter.install`; a standalone frozen dataclass so the installer h
 | | `entry_matcher` | the `matcher` for the hook entry (always `""` for codex/claude/antigravity). |
 | | `event_matchers` | Per-event `matcher` overrides when one event needs a tool filter others must not carry (codex `PreToolUse -> "apply_patch"`). Events absent from the map fall back to `entry_matcher`. |
 | | `entry_timeout` + `timeout_unit` | Numeric timeout and its unit — **`"s"` (codex/antigravity) or `"ms"` (claude)**. See [Timeout units](#timeout-units). |
-| | `entry_names` | Per-event `name` values when the runtime's schema requires one (antigravity). `None` otherwise. |
+| | `flat_entries` | When `true`, session-event hook entries are bare command objects (`{"type": "command", "command": ..., "timeout": ...}`) instead of the nested `{"matcher": ..., "hooks": [...]}` shape — antigravity's CLI parser rejects nested entries on session events and then refuses the whole `hooks.json` (live-verified against agy 1.5.14). Default `false`. |
 | | `config_validator` | Optional pure `(dict) -> dict | None` JSON-shape check on the loaded hook config (`None` = unsafe to edit). Reserved: no built-in sets it — the installer's `_read_runtime_hooks` validates inline. |
-| | `build_entry` | Optional `(event, command) -> dict` override for entries that need logic, not just data. Reserved: no built-in sets it — the installer's `_build_entry` builds every entry from `entry_matcher`/`event_matchers`/`entry_timeout`/`entry_names`. |
+| | `build_entry` | Optional `(event, command) -> dict` override for entries that need logic, not just data. Reserved: no built-in sets it — the installer's `_build_entry` builds every entry from `entry_matcher`/`event_matchers`/`entry_timeout`/`flat_entries`. |
 | **Instructions** | `instructions_filename` | File the installer injects agent instructions into (`AGENTS.md`, `GEMINI.md`). `None` for claude (uses `PARSIDION-VAULT.md`) and pi/omp. |
 
 ### Deprecated flat read-properties
 
 The eleven `InstallerSpec` field names survive on `AgentAdapter` as **read-only properties** that
-delegate to `install` (returning each field's old default — `None`/`""`/`{}`/`0`/`"s"` — when
+delegate to `install` (returning each field's old default — `None`/`""`/`{}`/`0`/`"s"`/`false` — when
 `install` is `None`). This is a one-release compat shim so `adapter.event_scripts`,
 `adapter.instructions_filename`, … keep reading correctly at unchanged call sites; setting any of
 them raises `AttributeError`. New code should read `adapter.install.<field>` (and construct via
@@ -73,11 +73,11 @@ them raises `AttributeError`. New code should read `adapter.install.<field>` (an
 Before ARC-105 the installer fields were set directly on the `AgentAdapter` constructor. If your
 `~/.config/parsidion/adapters/*.py` module passes any of the eleven spec fields
 (`display_name`, `runtime_env_value`, `hooks_config_filename`, `event_scripts`, `entry_matcher`,
-`entry_timeout`, `timeout_unit`, `entry_names`, `instructions_filename`, `config_validator`,
+`entry_timeout`, `timeout_unit`, `flat_entries`, `instructions_filename`, `config_validator`,
 `build_entry`) to `AgentAdapter(...)`, move them into an `InstallerSpec`:
 
 ```python
-from agent_adapter import AgentAdapter, InstallerSpec
+from parsidion.agent_adapter import AgentAdapter, InstallerSpec
 
 ADAPTER = AgentAdapter(
     name="acme",
@@ -105,17 +105,17 @@ effects at zero):
 |---|---|---|---|
 | `claude` | `settings.json` | `install()`/`uninstall()` (native hooks) | Keeps its own `merge_hooks` flow (unified 60 s SessionStart timeout raise via `installer.paths._HOOK_OPTIONS`, update-existing-options, SEC-105 `.bak` snapshot); reads `event_scripts` from the adapter. Since ARC-002, `session_stop_hook.py` is a shim over `run_session_end` with this adapter (`read_transcript_tail` byte-bounded reader, `always_log_daily=true`). |
 | `codex` | `~/.codex/hooks.json` | `install()`/`uninstall()` | Generic `_merge_runtime_hooks` / `remove_runtime_hooks`; connect also sets `[features] hooks = true` in `~/.codex/config.toml` (`enable_codex_hooks_config`; disconnect reverts it). Timeout in **seconds**. Wires `PreToolUse -> pre_tool_use_hook.py` with the `apply_patch` matcher via the spec's `event_matchers` (codex payloads are Claude-shaped; `apply_patch` is its one file tool). |
-| `antigravity` | `~/.gemini/config/hooks.json` | `install()`/`uninstall()` | Dedicated named-hooks merge/remove (`merge_antigravity_hooks` / `remove_antigravity_hooks`) sharing the spec-driven entry builders. Named hooks (`parsidion-session-start` / `parsidion-session-end`) use `PreInvocation` + `Stop`, with empty matchers and 60-second timeouts; `PreToolUse` cannot be wired (its output is decision-only, with no context-injection channel). The `agy` binary receives session-start context as an `ephemeralMessage` via `injectSteps`; transcripts are under `~/.gemini/antigravity-cli/brain/<conversationId>/.system_generated/logs/transcript.jsonl`. `GEMINI.md` remains the instructions file. |
+| `antigravity` | `~/.gemini/config/hooks.json` | `install()`/`uninstall()` | Dedicated named-hooks merge/remove (`merge_antigravity_hooks` / `remove_antigravity_hooks`) sharing the spec-driven entry builders. Hooks register under the `parsidion` key and map session start to `SessionStart` (a native agy event since 1.5.x; the shim still accepts legacy `PreInvocation` payloads gated on `invocationNum == 0` for older CLIs) and session end to `Stop` (fullyIdle gate in the shim). The spec sets `flat_entries=true`: agy's parser rejects nested `{"matcher": ..., "hooks": [...]}` entries on session events, so entries are bare command objects with 60-second timeouts. `PreToolUse` cannot be wired (its output is decision-only, with no context-injection channel), and antigravity defines no `UserPromptSubmit`. The `agy` binary receives session-start context as an `ephemeralMessage` via `injectSteps`; transcripts are under `~/.gemini/antigravity-cli/brain/<conversationId>/.system_generated/logs/transcript.jsonl`. `GEMINI.md` remains the instructions file. |
 | `pi` | none | `connect pi` runs `scripts/install-pi-extension` | Extension-only: ships a TypeScript extension that shells out to claude's hook scripts at runtime (preferring `uv run --no-project`). |
 | `omp` | none | `connect omp` runs `scripts/install-pi-extension --extension-dir <omp-home>/agent/extensions --agent-name omp` | Extension-only, same source as pi. omp resolves its agent dir from `$PI_CONFIG_DIR` (default `~/.omp`); `--omp-home` overrides. omp's extension loader resolves the extension's `@mariozechner/*` imports and emits every event it uses; subagent capture is a no-op under omp (no `subagent:result` messages). |
 
-Antigravity uses named hooks in `~/.gemini/config/hooks.json` (global), with this shape:
+Antigravity uses named hooks in `~/.gemini/config/hooks.json` (global): Parsidion's registrations live under the top-level `parsidion` key, and session-event entries are flat command objects:
 
 ```json
-{"<hook-name>": {"<Event>": [{"matcher": "", "hooks": [{"type": "command", "command": "...", "timeout": 60}]}]}}
+{"parsidion": {"SessionStart": [{"type": "command", "command": "...", "timeout": 60}], "Stop": [{"type": "command", "command": "...", "timeout": 60}]}}
 ```
 
-The supported events are `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse`, and `Stop`; there are no `SessionStart` or `SessionEnd` events. Parsidion maps session start to `PreInvocation` and session end to `Stop`.
+A nested `{"matcher": ..., "hooks": [...]}` entry on a session event makes agy's parser reject the whole `hooks.json` (live-verified against agy 1.5.14), which is why the antigravity spec sets `flat_entries=true`. Parsidion maps session start to `SessionStart` and session end to `Stop`.
 
 ## Adding a runtime
 
@@ -180,10 +180,12 @@ checkable instead of an undocumented literal (audit item ARC-048a identified an 
 
 ## Stdlib-only rule
 
-`agent_adapter.py` and every hook shim import nothing outside the Python standard library (plus the
-stdlib-only `vault_common`). This is the project's hardest constraint and it is enforced by
-`tests/test_stdlib_only.py`, which imports every `core/*` module, every hook, and the adapter
-registry itself in a fresh interpreter with 12 third-party module names poisoned in `sys.modules`
+`agent_adapter.py` and every hook shim import nothing outside the Python standard library (their
+shared helpers come from the stdlib-only `parsidion.core.*` modules and `parsidion.agent_pipeline`).
+This is the project's hardest constraint and it is enforced by
+`tests/test_stdlib_only.py`, which imports every `parsidion.core/*` module, every hook, the adapter
+registry itself, and — since QA-010 — every module of the `summarizer/`, `doctor/`, and `cli/`
+subpackages in a fresh interpreter with 12 third-party module names poisoned in `sys.modules`
 (`rich`, `fastembed`, `sqlite_vec`/`sqlitevec`, `anyio`, `yaml`/`pyyaml`, `numpy`, `PIL`/`pillow`,
 `requests`, `aiohttp`). Any adapter descriptor that pulls a third-party import — even transitively —
 fails the gate.
@@ -197,11 +199,11 @@ fails the gate.
   `_read_runtime_hooks`, `_build_managed_command`, `_build_entry`) type their parameters as
   `InstallerSpec`, plus the runtime name where a message needs it (`_runtime_hooks_file`,
   `_read_runtime_hooks`) (ARC-105).
-- **Installer → scripts dependency.** The installer imports `agent_adapter` from
-  `skills/parsidion/scripts/`. `installer/__init__.py` puts that directory on `sys.path` at package
-  import (established precedent — `installer/paths.py` already imports `core.vault_path` the same
-  way).
-  This is safe because `vault_common` is stdlib-only at import time.
+- **Installer → scripts dependency.** The installer imports the registry as `parsidion.agent_adapter`
+  from `skills/parsidion/scripts/`. `installer/__init__.py` puts that directory on `sys.path` at
+  package import (established precedent — `installer/paths.py` already imports
+  `parsidion.core.vault_path` the same way).
+  This is safe because the `parsidion.*` modules it pulls in are stdlib-only at import time.
 - **Generic core.** `_merge_runtime_hooks(adapter, …)` and `remove_runtime_hooks(adapter, …)` in
   `installer/hooks.py` are the shared read-modify-write path for codex (both directions) and
   claude's remove (`remove_installed_hooks`); any future runtime with a flat `hooks`-section config
