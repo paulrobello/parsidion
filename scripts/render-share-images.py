@@ -172,10 +172,40 @@ def write_fixture(vault: Path) -> None:
     (vault / "graph.json").write_text(json.dumps(graph, indent=2))
 
 
+def resolve_real_vault() -> Path | None:
+    """Resolve the real vault via vault_resolve.py (ENH-009), the single resolver.
+
+    Delegation uses the server contract, which (deliberately) lacks the
+    client-only CLAUDE_VAULT and cwd/.claude/vault channels; None means no
+    real vault is resolvable, which degenerates the privacy cross-check
+    exactly like the previous missing-~/ParsidionVault case. Any resolver
+    failure other than "unresolvable" (exit 1) is an infrastructure bug and
+    raises instead of silently weakening the cross-check.
+    """
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "skills" / "parsidion" / "scripts" / "vault_resolve.py"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if result.returncode == 1:
+        return None
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"vault_resolve.py failed unexpectedly (exit {result.returncode}): "
+            f"{result.stderr.strip()[-400:]}"
+        )
+    vault = Path(result.stdout.strip())
+    return vault if vault.is_dir() else None
+
+
 def real_vault_titles() -> set[str]:
     """Collect real note titles so the served graph can be checked against them."""
-    vault = Path.home() / "ParsidionVault"
-    if not vault.is_dir():
+    vault = resolve_real_vault()
+    if vault is None:
         return set()
     titles: set[str] = set()
     for path in vault.rglob("*.md"):
