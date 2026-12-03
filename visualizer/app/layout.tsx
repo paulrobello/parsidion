@@ -1,9 +1,11 @@
-import type { Metadata } from 'next'
+import type { Viewport } from 'next'
 import './globals.css'
+import { buildSiteMetadata } from '@/lib/siteMetadata'
 
-export const metadata: Metadata = {
-  title: 'Parsidion Visualizer',
-  description: 'Runtime-agnostic knowledge graph explorer for your Parsidion vault',
+export const metadata = buildSiteMetadata(process.env.NEXT_PUBLIC_SITE_URL)
+
+export const viewport: Viewport = {
+  themeColor: '#0d1020',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

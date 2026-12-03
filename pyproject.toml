@@ -109,6 +109,7 @@ ignore = [
 
 [tool.pyright]
 extraPaths = [
+    "scripts",
     "skills/parsidion/scripts",
     "tools",
     "tools/eval",
