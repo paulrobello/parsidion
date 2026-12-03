@@ -3,10 +3,10 @@ name = "parsidion-mcp"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
-    "fastmcp>=4.1.8",
-    "opentelemetry-api>=1.45.2",
-    "opentelemetry-sdk>=1.45.2",
-    "opentelemetry-exporter-otlp-proto-http>=1.45.2",
+    "fastmcp>=4.2.6",
+    "opentelemetry-api>=1.45.3",
+    "opentelemetry-sdk>=1.45.3",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.3",
     "parsidion[search]",
 ]
 
@@ -36,7 +36,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-timeout>=2.4.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.17.4",
+    "ruff>=0.17.6",
     "pyright>=1.1.414",
 ]
 
