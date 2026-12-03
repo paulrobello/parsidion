@@ -195,7 +195,7 @@ export function useSigmaInstance(opts: UseSigmaInstanceOptions): SigmaInstanceRe
     let cancelled = false
 
     const init = async () => {
-      const { default: SigmaClass } = await import('sigma')
+      const { default: SigmaClass, DEFAULT_STYLES } = await import('sigma')
       const { MultiGraph } = await import('graphology')
 
       if (cancelled) return
@@ -318,9 +318,19 @@ export function useSigmaInstance(opts: UseSigmaInstanceOptions): SigmaInstanceRe
           // Scale nodes with zoom: shrink when zoomed out, grow when zoomed in.
           // ratio = current camera zoom; returns a multiplier applied to node sizes.
           zoomToSizeRatioFunction: (ratio: number) => ratio,
+          // v3 semantics: node/edge size attributes are screen pixels, not
+          // graph position units (v4's new default "positions" would multiply
+          // our px-sized nodes by the ~90x graph-to-viewport ratio).
+          itemSizesReference: 'screen',
         },
         styles: {
           nodes: {
+            // sigma v4 REPLACES styles.nodes wholesale when provided (no merge
+            // with DEFAULT_STYLES.nodes), so the default attribute bindings
+            // (color, size, label, visibility) must be re-asserted here or
+            // every node resolves to the built-in defaults and the stage
+            // renders as a uniform blank.
+            ...DEFAULT_STYLES.nodes,
             labelFont: 'Oxanium, sans-serif',
             labelSize: 11,
             labelColor: LABEL_COLOR,

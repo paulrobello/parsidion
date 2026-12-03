@@ -136,7 +136,11 @@ def write_fixture(vault: Path) -> None:
                 "folder": "Patterns",
                 "path": f"Patterns/{note['id']}.md",
                 "tags": note["tags"],
-                "incoming_links": index % 3,
+                # Sized so getNodeSize(incoming_links) spans ~3-8px radii:
+                # visible node discs with labels on the larger hubs (the
+                # labelRenderedSizeThreshold is 6), which is also what gives
+                # the canvas-visibility gate its bright pixels.
+                "incoming_links": [50, 35, 20, 12, 8, 4][index],
                 "mtime": now + index,
                 "status": "live",
             }
@@ -482,8 +486,15 @@ class VisualizerServer:
             )
             with Image.open(out_path) as screenshot:
                 rgb = screenshot.convert("RGB")
-            colors = rgb.crop(crop_box).getcolors(maxcolors=1 << 24)
-            assert colors is not None, "canvas region exceeds the color counter"
+            # Single crop mechanism (the gate module's own): same rect
+            # exclusion as the tests exercise, no maxcolors cap.
+            bx0, by0, bx1, by1 = crop_box
+            colors = share_image_gate.crop_histogram(
+                list(rgb.getdata()),
+                rgb.width,
+                rgb.height,
+                (bx0, by0, bx1 - bx0, by1 - by0),
+            )
             bright = share_image_gate.bright_pixel_count(colors)
             if share_image_gate.canvas_gate_accepts(colors):
                 print(
