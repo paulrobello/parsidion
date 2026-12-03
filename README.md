@@ -8,7 +8,7 @@ A second brain for coding agents -- a markdown knowledge vault that gives AI cod
 
 Parsidion replaces fragile, tool-specific memory with a richly organized markdown vault. Runtime adapters load relevant context at startup, capture durable learnings from sessions, and snapshot working state before compaction where supported. A research agent saves structured findings, and an AI-powered summarizer generates vault notes from session transcripts.
 
-> **New in 0.34.0:** `grok-cli` minimal-context calls stop ingesting Claude's config — parsidion now suppresses grok's cross-agent `~/.claude` discovery (grok ≥ 1.0.70), cutting per-call input tokens by 44%. See the [Changelog](CHANGELOG.md).
+> **New in 0.35.0:** The visualizer graph renders again under sigma 4.0.6 (v4 replaced `styles.nodes` wholesale and flipped `itemSizesReference`), and a full branding suite landed — knowledge-graph mark, icon suite, PWA manifest, and fixture-built share cards. See the [Changelog](CHANGELOG.md).
 
 ![Parsidion Architecture](https://raw.githubusercontent.com/paulrobello/parsidion/main/docs/parsidion-architecture.png)
 
@@ -680,7 +680,7 @@ See [docs/VAULT_SYNC.md](docs/VAULT_SYNC.md) for the full setup guide and troubl
 
 ## Changelog
 
-Latest release: **0.34.0** (grok-cli minimal-context calls stop ingesting Claude's config: parsidion suppresses grok's cross-agent `~/.claude` discovery on grok ≥ 1.0.70, −44% input tokens per call). See [CHANGELOG.md](CHANGELOG.md) for a detailed list of changes in each release.
+Latest release: **0.35.0** (visualizer graph fixed under sigma 4.0.6, knowledge-graph mark + icon suite + PWA manifest branding, living-docs sync across 24 documents). See [CHANGELOG.md](CHANGELOG.md) for a detailed list of changes in each release.
 
 ## Contributing
 

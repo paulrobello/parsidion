@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-03
+
+Visualizer fixes, branding suite, and living-docs sync:
+
+### Added
+- **Branding suite** — knowledge-graph mark (SVG master at `assets/branding/`), favicon/icon suite, PWA manifest + themed metadata with origin-gated OG/Twitter cards, and share-card renders built against a synthetic fixture vault (no private vault data).
+
+### Changed
+- **Dependency refresh** — root, `parsidion-mcp`, visualizer, and GitHub Actions action pins.
+- **Living docs sync** — 24 documents synced to the implementation, including a regenerated slide-2 architecture infographic (new title, current module names, 13-folder vault, deck-palette SVG master checked in at `assets/branding/vault-architecture-infographic.svg`).
+- **Share-card recipe resolves the real vault via the canonical resolver** (ENH-009) — `render-share-images.py` delegates to `vault_resolve.py` instead of hardcoding `~/ParsidionVault`, and unexpected resolver failures raise instead of silently weakening the privacy cross-check.
+
+### Fixed
+- **Visualizer graph renders again under sigma 4.0.6** — sigma v4 replaces `styles.nodes` wholesale (dropping the default color/size/label attribute bindings) and flipped `itemSizesReference` to `"positions"`, which composited every node into a canvas-filling `#666` blank stage. Both are re-asserted: `DEFAULT_STYLES.nodes` is spread and `itemSizesReference: 'screen'` restores screen-pixel sizes. The write-only `originalColor` attribute stores are also removed.
+- **Semantic-search fallback path repaired** — the hooks' fallback script path and child env were wrong, silently degrading recall to nothing; both fixed (`afba528`).
+
 ## [0.34.0] - 2026-11-25
 
 Grok backend context lockdown completed:
