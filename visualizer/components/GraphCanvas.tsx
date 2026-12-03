@@ -323,7 +323,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
         ? (colorMap.get(nodeId) ?? recencyHeatColor(1))
         : getNodeColor(nd?.type ?? '')
       graph.setNodeAttribute(nodeId, 'color', col)
-      graph.setNodeAttribute(nodeId, 'originalColor', col)
     })
     sigma.refresh()
   }, [nodeColorMode, nodeDeltaVersion, graphRef, sigmaRef])
@@ -339,7 +338,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
       const baseWeight = graph.getEdgeAttribute(e, 'baseWeight') as number
       const col = getSemanticEdgeColor(baseWeight, kind, edgeColorMode, latest.current.threshold)
       graph.setEdgeAttribute(e, 'color', col)
-      graph.setEdgeAttribute(e, 'originalColor', col)
     })
     sigma.refresh()
   }, [edgeColorMode, threshold, graphRef, sigmaRef])
@@ -419,7 +417,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
       // mode-correct values on the next commit (nodeDeltaVersion dep).
       graph.addNode(n.id, {
         label: n.title, color: col, size: getNodeSize(n.incoming_links),
-        x, y, nodeType: n.type, originalColor: col,
+        x, y, nodeType: n.type,
       })
       placed.set(n.id, { x, y })
       simVelocitiesRef.current.set(n.id, { vx: 0, vy: 0 }) // add only — never clear()

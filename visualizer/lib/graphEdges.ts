@@ -42,7 +42,6 @@ export function addPrimaryEdges(
         size: edge.kind === 'wiki' ? 1.5 : 1,
         kind: edge.kind,
         overlay: false,
-        originalColor: col,
       })
     } catch { /* duplicate edge — skip */ }
   }
@@ -70,7 +69,6 @@ export function addOverlayEdges(
         size: 0.8,
         kind: overlayKind,
         overlay: true,
-        originalColor: col,
       })
     } catch { /* duplicate edge — skip */ }
   }

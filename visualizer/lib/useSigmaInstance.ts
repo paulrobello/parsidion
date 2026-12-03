@@ -273,7 +273,6 @@ export function useSigmaInstance(opts: UseSigmaInstanceOptions): SigmaInstanceRe
           size: nodeSize,
           x, y,
           nodeType: node.type,
-          originalColor: nodeColor,
         })
       }
 

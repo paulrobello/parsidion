@@ -25,7 +25,6 @@ export interface NodeAttrs {
   x: number
   y: number
   nodeType: string
-  originalColor: string
   /** Optionally set by external code (e.g. betweenness sizing). */
   [key: string]: unknown
 }
@@ -38,7 +37,6 @@ export interface EdgeAttrs {
   size: number
   kind: 'wiki' | 'semantic'
   overlay: boolean
-  originalColor: string
   [key: string]: unknown
 }
 
