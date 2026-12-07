@@ -236,12 +236,8 @@ jobs:
       - name: Set up Python 3.13
         run: uv python install 3.13
 
-      - name: Install visualizer dependencies (typedoc)
-        working-directory: visualizer
-        run: bun install --frozen-lockfile
-
       - name: Generate API reference
-        # ARC-206: pdoc (docs extra) + typedoc (visualizer devDeps) regenerate
+        # ARC-206: pdoc (docs extra) + typedoc (tools/docs-api) regenerate
         # docs/api, which is no longer a committed snapshot; the artifact and
         # the Pages deploy (pages.yml) replace it. typedoc.json pins
         # sourceLinkTemplate to the main branch so "Defined in" links stay

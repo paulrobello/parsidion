@@ -63,7 +63,9 @@ config-docs-check:
 
 # === ENH-011: Generated API reference =============================================
 # `make docs-api` regenerates docs/api/ from docstrings (pdoc, `docs` extra)
-# and JSDoc (typedoc, visualizer devDeps). ARC-206: docs/api is no longer a
+# and JSDoc (typedoc, the isolated tools/docs-api tree — typedoc needs
+# minimatch 10.x while the visualizer overrides it to the audited >=11.0.8,
+# which removed Minimatch.prototype.matchOne). ARC-206: docs/api is no longer a
 # committed snapshot - CI runs this target and uploads docs/api as a workflow
 # artifact, and pages.yml deploys it to GitHub Pages under /api/. Run it
 # locally to preview what CI will publish.
@@ -89,8 +91,9 @@ docs-api:
 	PYTHONPATH="$(CURDIR)/skills/parsidion/scripts:$(CURDIR)" \
 		uv run --isolated --python 3.13 --extra docs python -P -m pdoc \
 		-o $(CURDIR)/docs/api/python $(PDOC_MODULES)
+	cd $(CURDIR)/tools/docs-api && bun install --frozen-lockfile --quiet
 	cd visualizer && LC_ALL=C ls lib/*.ts | grep -v '\.test\.ts$$' | \
-		xargs bunx typedoc --entryPointStrategy resolve \
+		xargs $(CURDIR)/tools/docs-api/node_modules/.bin/typedoc --entryPointStrategy resolve \
 		--out $(CURDIR)/docs/api/visualizer --options typedoc.json
 
 # Typecheck, lint, unit-test, and build the visualizer (bun)

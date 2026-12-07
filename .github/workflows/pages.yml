@@ -32,13 +32,11 @@ jobs:
       - name: Set up Python 3.13
         run: uv python install 3.13
 
-      - name: Install visualizer dependencies (typedoc)
-        working-directory: visualizer
-        run: bun install --frozen-lockfile
-
       - name: Generate API reference into docs/api
         # ARC-206: the API reference is generated at deploy time instead of
         # being read from a committed snapshot (docs/api is gitignored).
+        # typedoc installs itself from the isolated tools/docs-api tree
+        # (make docs-api self-installs with --frozen-lockfile).
         run: make docs-api
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0 (SEC-028)

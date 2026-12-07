@@ -1,0 +1,9 @@
+{
+  "name": "parsidion-docs-api-tools",
+  "private": true,
+  "description": "Isolated toolchain for `make docs-api` (typedoc). Kept out of the visualizer tree so its dependency overrides (minimatch >=11.0.8, which removed Minimatch.prototype.matchOne) cannot break typedoc, which requires minimatch 10.x.",
+  "devDependencies": {
+    "typedoc": "^0.28.20",
+    "typescript": "^6"
+  }
+}
