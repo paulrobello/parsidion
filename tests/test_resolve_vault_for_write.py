@@ -114,6 +114,10 @@ def test_writer_exits_2_and_leaves_default_vault_untouched(
     module: str,
     argv: list[str],
 ) -> None:
+    if module == "summarize_sessions":
+        # PEP 723 entry with the anyio dependency; the dev-group CI env has
+        # none, and the entry's own behavior under test needs no anyio.
+        pytest.importorskip("anyio")
     main, args = _writer(module, argv)
     monkeypatch.setattr(sys, "argv", args)
     before_default = _snapshot(env.default)

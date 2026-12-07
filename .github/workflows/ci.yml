@@ -236,6 +236,12 @@ jobs:
       - name: Set up Python 3.13
         run: uv python install 3.13
 
+      - name: Install visualizer dependencies
+        # typedoc (from tools/docs-api) reads the visualizer's tsconfig, so
+        # type resolution still needs the visualizer's node_modules.
+        working-directory: visualizer
+        run: bun install --frozen-lockfile
+
       - name: Generate API reference
         # ARC-206: pdoc (docs extra) + typedoc (tools/docs-api) regenerate
         # docs/api, which is no longer a committed snapshot; the artifact and
