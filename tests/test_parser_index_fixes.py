@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 import update_index
-from parsidion.core.note_index import parse_note_record
+from parsidion.core.note_index import NoteRecord, parse_note_record
 import parsidion.core.vault_config as vault_config
 import parsidion.core.vault_index as vault_index
 import parsidion.core.vault_path as vault_path
@@ -187,7 +187,7 @@ class TestNumericTagEndToEnd:
         )
 
         # Simulate a legacy parser that coerced a list item to int.
-        def legacy_parse(path: Path, vault: Path) -> object:
+        def legacy_parse(path: Path, vault: Path) -> NoteRecord | None:
             return parse_note_record(
                 path, vault, parse_fm=lambda _c: {"tags": [2026, "python"]}
             )
