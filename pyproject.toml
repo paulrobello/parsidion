@@ -71,6 +71,15 @@ testpaths = [
 addopts = "-v --cov=skills/parsidion/scripts --cov-report=term-missing"
 timeout = 10
 
+# QA-306: the hook entry points run as real subprocesses in tests, which a
+# plain in-process measurement reports as 0%. ``patch = ["subprocess"]``
+# (coverage >= 7.10) auto-measures spawned Python children; ``parallel`` gives
+# each process its own data file and pytest-cov combines them at exit.
+[tool.coverage.run]
+parallel = true
+concurrency = ["thread", "multiprocessing"]
+patch = ["subprocess"]
+
 [tool.ruff]
 # Keep ruff's target aligned with requires-python (ARC-009: >=3.13) so the
 # lint gate catches syntax that would not run on the declared minimum.
