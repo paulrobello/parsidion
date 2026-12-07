@@ -9,6 +9,7 @@ Thank you for your interest in contributing to Parsidion. This guide covers the 
 - [Making Changes](#making-changes)
 - [Testing Hooks Manually](#testing-hooks-manually)
 - [Benchmarking Hooks (on-demand)](#benchmarking-hooks-on-demand)
+- [Grind Targets (operator-only)](#grind-targets-operator-only)
 - [Commit Conventions](#commit-conventions)
 - [Pull Request Process](#pull-request-process)
 
@@ -208,6 +209,10 @@ uv run --no-project tools/bench/bench_session_start.py --slow-ms 1500   # gate s
 ```
 
 The budgets live in `tools/bench/bench_session_start.py` (`_BUDGET_MS`), calibrated on first run (see the comment there for date/machine). Recalibrate deliberately when the hook's workload changes — never to make a regression pass.
+
+## Grind Targets (operator-only)
+
+`make grind-start` (and the per-backend `grind-start-anthropic`, `grind-start-zai`, `grind-start-grok`, `grind-start-codex`, `grind-start-omp`), `make grind-stop`, and `make grind-clean-logs` drive the headless `/work-loop` grind. They are operator-only and not part of the dev workflow: contributors never need them. `grind-start-omp` requires `GRIND_MODEL`.
 
 ## Commit Conventions
 
