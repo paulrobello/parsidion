@@ -54,7 +54,7 @@ changed notes, keeping `note_index` byte-for-byte equivalent to a full rebuild.
 ## Files to touch
 
 - `skills/parsidion/scripts/parsidion/core/vault_index.py` and
-  `skills/parsidion/scripts/parsidion/core/note_index.py` (rebuild core, post-ARC-201
+  `skills/parsidion/scripts/parsidion/core/note_index/` package (rebuild core, post-ARC-201
   re-namespace; ARC-203 split)
 - `run_index_rebuild` in `parsidion/core/vault_index.py` (the consolidated entry)
 - `update_index.py` (CLI flag plumbing)

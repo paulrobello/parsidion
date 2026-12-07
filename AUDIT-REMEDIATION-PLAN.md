@@ -334,7 +334,7 @@ Board cards carry the tag `audit-2026-12-06`. Look up each card id with
   - `rg -n 'sys.modules\["vault_doctor"\]|import update_index' $S/parsidion` returns nothing
   - `make checkall`
 
-### [ARC-305] Split `installer/hooks.py` (after QA-301)
+### [ARC-305] Split `installer/hooks.py` (after QA-301) <!-- doc-path: audit-snapshot -->
 - **Files**: `installer/hooks.py` (1,086 lines) and its importers
   (`rg -n 'from installer.hooks|installer\.hooks' installer tests install.py`)
 - **Steps**:

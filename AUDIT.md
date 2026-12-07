@@ -226,7 +226,7 @@ predate the audit and belong to another session.
     `sys.modules["vault_doctor"].__dict__["_vault_path"]`, used at 24 call sites.
   - Remedy: inject the parser or vault (`build_index(vault, parse=…)`, a `DoctorContext`), then
     retarget the tests.
-- **[ARC-305] `installer/hooks.py` is a 1,086-line god module with four responsibilities**
+- **[ARC-305] `installer/hooks.py` is a 1,086-line god module with four responsibilities** <!-- doc-path: audit-snapshot -->
   - parsight rates it Critical (complexity 179).
   - The four responsibilities are IO/locking, hook identity, runtime merge/remove, and
     antigravity/codex config.
@@ -474,7 +474,7 @@ settings, or the vault.*
 <!-- No Critical architecture issues. ARC-302 and ARC-303 are promoted because they block QA work. -->
 | ID | Title | File(s) | Severity | Blocks |
 |----|-------|---------|----------|--------|
-| ARC-302 | Single note_index writer; maintain note_variants on full rebuild | `skills/parsidion/scripts/update_index.py`, `cli/index/db.py` (deleted by this fix), `skills/parsidion/scripts/parsidion/core/note_index.py`, `tests/test_incremental_note_index.py`, `tests/test_stdlib_only.py` | High | QA-304, QA-309 |
+| ARC-302 | Single note_index writer; maintain note_variants on full rebuild | `skills/parsidion/scripts/update_index.py`, `cli/index/db.py` (deleted by this fix), `skills/parsidion/scripts/parsidion/core/note_index.py`, `tests/test_incremental_note_index.py`, `tests/test_stdlib_only.py` | High | QA-304, QA-309 | <!-- doc-path: audit-snapshot -->
 | ARC-303 | Writer CLIs fail closed on rejected vault override | `skills/parsidion/scripts/parsidion/core/vault_path.py` + writer entry points | High | QA-302 |
 
 #### Phase 3 — Parallel Execution
