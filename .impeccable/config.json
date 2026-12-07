@@ -685,7 +685,7 @@
           "docs/api/visualizer/interfaces/useSigmaInstance.UseSigmaInstanceOptions.html"
         ],
         "createdAt": "2026-11-25T16:18:08.479Z",
-        "reason": "typedoc stock template output, not hand-designed UI: docs/api is a gitignored generated artifact (ARC-206), padding/heading structure are typedoc defaults — agent triage 2026-11-25"
+        "reason": "typedoc stock template output, not hand-designed UI: docs/api is a gitignored generated artifact (ARC-206), padding/heading structure are typedoc defaults \u2014 agent triage 2026-11-25"
       },
       {
         "rule": "skipped-heading",
@@ -694,7 +694,7 @@
           "docs/api/visualizer/interfaces/useSigmaInstance.UseSigmaInstanceOptions.html"
         ],
         "createdAt": "2026-11-25T16:18:08.498Z",
-        "reason": "typedoc stock template output, not hand-designed UI: docs/api is a gitignored generated artifact (ARC-206), heading hierarchy is typedoc's default theme — agent triage 2026-11-25"
+        "reason": "typedoc stock template output, not hand-designed UI: docs/api is a gitignored generated artifact (ARC-206), heading hierarchy is typedoc's default theme \u2014 agent triage 2026-11-25"
       },
       {
         "rule": "cramped-padding",
@@ -767,6 +767,13 @@
         ],
         "createdAt": "2026-12-03T15:28:46.146Z",
         "reason": "generated doc-generator output (pdoc/typedoc via make docs-api, gitignored per ARC-206) - markup/CSS owned by the generator theme, not repo-authored UI; pre-existing, attribution unknown (orchestrator, cut-release session 2026-12-03; replaces per-file whack-a-mole - files are globs, bare docs/api never matched subpaths)"
+      },
+      {
+        "rule": "aphoristic-cadence",
+        "value": "*",
+        "files": [],
+        "createdAt": "2026-12-07T18:26:33.636Z",
+        "reason": "generated pdoc/typedoc API pages (make docs-api, gitignored per ARC-206): flagged text is docstring contract prose ('No captured output...' = precise semantics), not authored UI copy - global shape per f9e8987 consolidation (orchestrator, 2026-12-07)"
       }
     ]
   }
