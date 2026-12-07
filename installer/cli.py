@@ -474,6 +474,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--antigravity-home",
+        metavar="PATH",
         default="~/.gemini",
         help="Antigravity CLI home directory for hook config (default: ~/.gemini)",
     )
