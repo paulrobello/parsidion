@@ -41,10 +41,10 @@ def test_user_prompt_submit_host_timeout_exceeds_hook_self_budget() -> None:
     budget = float(user_prompt_submit_hook._DEFAULTS["recall_timeout_s"])
     grace = user_prompt_submit_hook._SEARCH_KILL_GRACE_S
     startup_slack_s = 2.5  # interpreter start + config load + availability probe
-    registered_ms = _HOOK_OPTIONS["UserPromptSubmit"]["timeout"]
-    assert registered_ms > (budget + grace + startup_slack_s) * 1000, (
+    registered_s = _HOOK_OPTIONS["UserPromptSubmit"]["timeout"]
+    assert registered_s > budget + grace + startup_slack_s, (
         "UserPromptSubmit host timeout no longer clears the hook's self-bound "
-        f"({registered_ms}ms vs {(budget + grace + startup_slack_s) * 1000:.0f}ms) "
+        f"({registered_s}s vs {budget + grace + startup_slack_s:.1f}s) "
         "— the host would kill the hook before its graceful {} exit"
     )
 
@@ -305,7 +305,7 @@ class TestSessionStartTimeout:
             for h in entry.get("hooks", [])
         ]
 
-    def test_new_registration_gets_60000(self, tmp_path: Path) -> None:
+    def test_new_registration_gets_60_seconds(self, tmp_path: Path) -> None:
         claude_dir = tmp_path / ".claude"
         claude_dir.mkdir()
         settings_file = tmp_path / "settings.json"
@@ -316,7 +316,7 @@ class TestSessionStartTimeout:
         )
 
         timeouts = self._session_start_timeouts(settings_file)
-        assert 60000 in timeouts, f"SessionStart timeout not 60000ms: {timeouts}"
+        assert 60 in timeouts, f"SessionStart timeout not 60s: {timeouts}"
 
     def test_existing_lower_timeout_is_raised(self, tmp_path: Path) -> None:
         """Reinstall must raise a legacy 10s registration, not skip it."""
@@ -331,7 +331,7 @@ class TestSessionStartTimeout:
         # Downgrade to the legacy value, then merge again.
         settings = json.loads(settings_file.read_text(encoding="utf-8"))
         handler = settings["hooks"]["SessionStart"][0]["hooks"][0]
-        handler["timeout"] = 10000
+        handler["timeout"] = 10
         settings_file.write_text(json.dumps(settings), encoding="utf-8")
 
         installer_hooks.merge_hooks(
@@ -339,8 +339,8 @@ class TestSessionStartTimeout:
         )
 
         timeouts = self._session_start_timeouts(settings_file)
-        assert timeouts == [60000], (
-            f"legacy 10s SessionStart timeout not raised to 60000ms: {timeouts}"
+        assert timeouts == [60], (
+            f"legacy 10s SessionStart timeout not raised to 60s: {timeouts}"
         )
 
     def test_enable_ai_mode_does_not_change_timeout(self, tmp_path: Path) -> None:
@@ -358,5 +358,77 @@ class TestSessionStartTimeout:
         )
 
         timeouts = self._session_start_timeouts(settings_file)
-        assert 30000 not in timeouts
-        assert timeouts == [60000]
+        assert 30 not in timeouts
+        assert timeouts == [60]
+
+
+class TestMillisecondTimeoutMigration:
+    """QA-301: Claude Code reads ``timeout`` in seconds; older installs wrote ms."""
+
+    @staticmethod
+    def _install(tmp_path: Path, hooks: dict) -> tuple[Path, Path]:
+        claude_dir = tmp_path / ".claude"
+        claude_dir.mkdir()
+        settings_file = tmp_path / "settings.json"
+        settings_file.write_text("{}\n", encoding="utf-8")
+        installer_hooks.merge_hooks(
+            claude_dir, settings_file, dry_run=False, verbose=False
+        )
+        settings = json.loads(settings_file.read_text(encoding="utf-8"))
+        for event, ms in hooks.items():
+            settings["hooks"][event][0]["hooks"][0]["timeout"] = ms
+        settings_file.write_text(json.dumps(settings), encoding="utf-8")
+        return claude_dir, settings_file
+
+    def test_ms_values_are_rewritten_to_seconds(self, tmp_path: Path) -> None:
+        claude_dir, settings_file = self._install(
+            tmp_path, {"SessionStart": 60000, "PreCompact": 10000}
+        )
+        installer_hooks.merge_hooks(
+            claude_dir, settings_file, dry_run=False, verbose=False
+        )
+        hooks = json.loads(settings_file.read_text(encoding="utf-8"))["hooks"]
+        assert hooks["SessionStart"][0]["hooks"][0]["timeout"] == 60
+        assert hooks["PreCompact"][0]["hooks"][0]["timeout"] == 10
+
+    def test_no_managed_timeout_exceeds_600_after_install(self, tmp_path: Path) -> None:
+        claude_dir, settings_file = self._install(
+            tmp_path,
+            {"SessionStart": 60000, "PreCompact": 10000, "PostCompact": 10000},
+        )
+        installer_hooks.merge_hooks(
+            claude_dir, settings_file, dry_run=False, verbose=False
+        )
+        hooks = json.loads(settings_file.read_text(encoding="utf-8"))["hooks"]
+        timeouts = [
+            h["timeout"]
+            for entries in hooks.values()
+            for entry in entries
+            for h in entry["hooks"]
+            if "timeout" in h
+        ]
+        assert timeouts and max(timeouts) <= 600
+
+    def test_foreign_hook_timeouts_are_untouched(self, tmp_path: Path) -> None:
+        claude_dir, settings_file = self._install(tmp_path, {"PreCompact": 10000})
+        settings = json.loads(settings_file.read_text(encoding="utf-8"))
+        settings["hooks"]["PreCompact"].append(
+            {
+                "matcher": "",
+                "hooks": [
+                    {"type": "command", "command": "echo mine", "timeout": 30000}
+                ],
+            }
+        )
+        settings_file.write_text(json.dumps(settings), encoding="utf-8")
+        installer_hooks.merge_hooks(
+            claude_dir, settings_file, dry_run=False, verbose=False
+        )
+        hooks = json.loads(settings_file.read_text(encoding="utf-8"))["hooks"]
+        foreign = [
+            h
+            for e in hooks["PreCompact"]
+            for h in e["hooks"]
+            if h["command"] == "echo mine"
+        ]
+        assert foreign[0]["timeout"] == 30000

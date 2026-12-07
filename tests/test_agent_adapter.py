@@ -264,13 +264,13 @@ class TestRegistryCompleteness:
         assert {"pi", "omp"}.isdisjoint(hooky)  # pi/omp are extension-only
 
     def test_timeout_unit_is_explicit_per_runtime(self) -> None:
-        # ARC-048a: codex is seconds; antigravity are seconds; claude is milliseconds.
+        # ARC-048a: every runtime registers timeouts in seconds (Claude Code reads seconds).
         codex = agent_adapter.get("codex")
         antigravity = agent_adapter.get("antigravity")
         claude = agent_adapter.get("claude")
         assert codex is not None and codex.timeout_unit == "s"
         assert antigravity is not None and antigravity.timeout_unit == "s"
-        assert claude is not None and claude.timeout_unit == "ms"
+        assert claude is not None and claude.timeout_unit == "s"
 
 
 class TestExternalLoading:
@@ -640,7 +640,7 @@ class TestInstallerSpecSplit:
         assert claude.install.runtime_env_value == "claude"
         assert claude.install.hooks_config_filename == "settings.json"
         assert claude.install.event_scripts is agent_adapter._CLAUDE_HOOK_SCRIPTS
-        assert claude.install.timeout_unit == "ms"
+        assert claude.install.timeout_unit == "s"
         assert claude.install.instructions_filename is None
 
     def test_flat_properties_delegate_to_spec(self) -> None:

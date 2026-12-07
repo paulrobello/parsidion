@@ -61,6 +61,7 @@ _CODEX_HOOK_SCRIPTS: dict[str, str] = _agent_adapter._CODEX_HOOK_SCRIPTS
 _ANTIGRAVITY_HOOK_SCRIPTS: dict[str, str] = _agent_adapter._ANTIGRAVITY_HOOK_SCRIPTS
 
 # Per-event hook options merged into the hook handler entry in settings.json.
+# Claude Code reads ``timeout`` in SECONDS.
 # Installer-only data — no equivalent on AgentAdapter today, so this stays
 # here (the only place it is defined).
 _HOOK_OPTIONS: dict[str, dict] = {
@@ -70,17 +71,17 @@ _HOOK_OPTIONS: dict[str, dict] = {
     # prompt — headless CLI backends run 8-40s — so it gets the same 60s
     # budget the codex (60s) and omp/pi (60s) runtimes allow. Kept here so
     # the merge path raises existing 10s installs to it on reinstall.
-    "SessionStart": {"timeout": 60000},
+    "SessionStart": {"timeout": 60},
     # UserPromptSubmit self-bounds (user_prompt_submit_hook.recall_timeout_s
     # 7s search budget + 1s kill grace + startup/probe) to ~9.5s; the 15s
     # host timeout exists so the hook's own graceful {} exit always beats the
     # host kill. Merge path raises existing 10s installs on reinstall.
-    "UserPromptSubmit": {"timeout": 15000},
+    "UserPromptSubmit": {"timeout": 15},
     # PreToolUse self-bounds (pre_tool_use_hook.recall_timeout_s 4s search
     # budget + 1s kill grace + startup/probe + local scan) to ~7s; the 10s
     # host timeout keeps the hook's graceful {} exit ahead of the kill.
     # Merge path raises existing default 10s installs on reinstall (no-op).
-    "PreToolUse": {"timeout": 10000},
+    "PreToolUse": {"timeout": 10},
 }
 
 # Per-event matcher for the hook ENTRY in settings.json (sibling of

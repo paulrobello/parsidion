@@ -30,6 +30,10 @@ from installer.ui import _confirm, _err, _ok, _print, _step, _warn
 
 import parsidion.agent_adapter as agent_adapter  # ENH-006: runtime registry (scripts/ on sys.path via installer/__init__)
 
+# Claude Code ``timeout`` is in seconds. Parsidion-managed handlers holding an
+# int at or above this were registered in milliseconds by older installers.
+_LEGACY_MS_TIMEOUT_THRESHOLD = 1000
+
 # ---------------------------------------------------------------------------
 # Atomic-write + flock helpers (SEC-105 / ARC-018)
 # ---------------------------------------------------------------------------
@@ -944,6 +948,17 @@ def merge_hooks(
                 needs_update = any(
                     existing_handler.get(k) != v for k, v in desired_options.items()
                 )
+                # Claude Code reads ``timeout`` in seconds; older installs
+                # registered milliseconds (10000, 60000). Migrate any managed
+                # handler still holding a millisecond-scale value.
+                legacy_timeout = existing_handler.get("timeout")
+                migrate_timeout = (
+                    "timeout" not in desired_options
+                    and isinstance(legacy_timeout, int)
+                    and not isinstance(legacy_timeout, bool)
+                    and legacy_timeout >= _LEGACY_MS_TIMEOUT_THRESHOLD
+                )
+                needs_update = needs_update or migrate_timeout
                 # The matcher is entry-level (PreToolUse carries "Read|Edit");
                 # a pre-existing entry registered before matchers existed is
                 # raised to its event's desired matcher on reinstall.
@@ -960,7 +975,7 @@ def merge_hooks(
                     continue
                 _step(
                     f"Update hook {bold(event)} options: "
-                    f"{dim(', '.join(f'{k}={v}' for k, v in desired_options.items()))}"
+                    f"{dim(', '.join(f'{k}={v}' for k, v in {**desired_options, **({'timeout': max(1, legacy_timeout // 1000)} if migrate_timeout else {})}.items()))}"
                     + (
                         f", matcher={desired_matcher}"
                         if existing_entry.get("matcher") != desired_matcher
@@ -970,13 +985,15 @@ def merge_hooks(
                 )
                 if not dry_run:
                     existing_handler.update(desired_options)
+                    if migrate_timeout:
+                        existing_handler["timeout"] = max(1, legacy_timeout // 1000)
                     existing_entry["matcher"] = desired_matcher
                 added.append(event)
                 continue
             hook_handler: dict = {
                 "type": "command",
                 "command": command,
-                "timeout": 10000,
+                "timeout": 10,
             }
             hook_handler.update(desired_options)
 

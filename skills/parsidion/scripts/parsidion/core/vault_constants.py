@@ -28,9 +28,11 @@ TRANSCRIPT_CATEGORY_LABELS: dict[str, str] = {
     "config_setup": "Config/Setup",
 }
 
-# ENH-019: per-hook registered timeouts in milliseconds, mirroring
-# installer/paths.py:_HOOK_OPTIONS so the skill can compute hook-latency
-# budget ratios without importing the installer. Hooks absent from this map
+# ENH-019: per-hook timeout budgets in MILLISECONDS, compared against the
+# ``duration_ms`` in hook_events.log to compute hook-latency budget ratios.
+# These mirror installer/paths.py:_HOOK_OPTIONS, which registers the same
+# budgets in SECONDS because Claude Code reads ``timeout`` in seconds; the
+# skill cannot import the installer, so the values are kept here in ms. Hooks absent from this map
 # (SessionEnd, SubagentStop) are registered async — no timeout to exceed.
 # Keep the two definitions in sync when a hook's registration changes.
 HOOK_TIMEOUTS_MS: dict[str, int] = {

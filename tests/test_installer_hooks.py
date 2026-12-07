@@ -24,7 +24,7 @@ import pytest
 from installer.paths import SKILL_NAME
 
 _CLAUDE_EVENTS = dict(installer_hooks._HOOK_SCRIPTS)
-_MANAGED_EVENT = "SessionStart"  # options-carrying event: timeout=60000
+_MANAGED_EVENT = "SessionStart"  # options-carrying event: timeout=60
 _MATCHER_EVENT = "PreToolUse"  # the one event with a non-empty matcher
 
 _FOREIGN_CMD = "echo foreign-hook-keep-me"

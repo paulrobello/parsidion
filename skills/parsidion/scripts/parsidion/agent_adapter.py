@@ -136,7 +136,7 @@ class InstallerSpec:
     """Numeric ``timeout`` for the hook entry (paired with ``timeout_unit``)."""
 
     timeout_unit: Literal["ms", "s"] = "s"
-    """Unit of ``entry_timeout`` — 's' (codex/antigravity) or 'ms' (claude). ARC-048a."""
+    """Unit of ``entry_timeout`` — 's' for every runtime (Claude Code reads seconds). ARC-048a."""
 
     flat_entries: bool = False
     """Session-event hook entries are bare command objects
@@ -501,7 +501,7 @@ def _register_builtin_adapters() -> None:
                 runtime_env_value="claude",
                 hooks_config_filename="settings.json",
                 event_scripts=_CLAUDE_HOOK_SCRIPTS,
-                timeout_unit="ms",
+                timeout_unit="s",
             ),
         )
     )

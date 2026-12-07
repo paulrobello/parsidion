@@ -513,7 +513,7 @@ class TestRegistration:
         # kill grace + startup/probe slack) so {} always beats the kill.
         budget = float(pre_tool_use_hook._DEFAULTS["recall_timeout_s"])
         grace = pre_tool_use_hook._SEARCH_KILL_GRACE_S
-        assert _HOOK_OPTIONS["PreToolUse"]["timeout"] > (budget + grace + 2.5) * 1000
+        assert _HOOK_OPTIONS["PreToolUse"]["timeout"] > budget + grace + 2.5
 
     def test_merge_hooks_registers_pretooluse_with_matcher(
         self, tmp_path: Path
@@ -537,7 +537,7 @@ class TestRegistration:
         handler = entry["hooks"][0]
         assert handler["type"] == "command"
         assert handler["command"].endswith("pre_tool_use_hook.py")
-        assert handler["timeout"] == 10000
+        assert handler["timeout"] == 10
 
     def test_merge_hooks_upgrades_legacy_matcher_less_entry(
         self, tmp_path: Path
