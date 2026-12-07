@@ -196,6 +196,57 @@ def _ai_merge_bodies(
     return merged
 
 
+_CONFIDENCE_RANK = {"high": 3, "medium": 2, "low": 1}
+
+
+def _union_list(a: object, b: object, *, casefold: bool = False) -> list[str]:
+    """Order-preserving, deduplicated union of two frontmatter list values.
+
+    A bare string is treated as a one-item list (empty string -> empty list).
+    Items are stripped; with *casefold* duplicates are detected
+    case-insensitively while the first spelling is kept.
+    """
+
+    def _as_list(value: object) -> list[object]:
+        if isinstance(value, str):
+            return [value] if value.strip() else []
+        return list(value) if isinstance(value, (list, tuple)) else []
+
+    merged: list[str] = []
+    seen: set[str] = set()
+    for item in _as_list(a) + _as_list(b):
+        text = str(item).strip()
+        key = text.lower() if casefold else text
+        if text and key not in seen:
+            seen.add(key)
+            merged.append(text)
+    return merged
+
+
+def _merge_scalar_fm(fm_a: dict, fm_b: dict) -> dict:
+    """Merge the scalar frontmatter fields (date, type, project, confidence).
+
+    The later date wins, NOTE_A's type/project win when set, and the higher
+    confidence rank wins (default ``medium`` when both are empty).
+    """
+    date_a = str(fm_a.get("date") or "")
+    date_b = str(fm_b.get("date") or "")
+    project_a = fm_a.get("project", "")
+    project_b = fm_b.get("project", "")
+    conf_a = str(fm_a.get("confidence") or "").lower()
+    conf_b = str(fm_b.get("confidence") or "").lower()
+    if _CONFIDENCE_RANK.get(conf_b, 0) > _CONFIDENCE_RANK.get(conf_a, 0):
+        confidence = conf_b
+    else:
+        confidence = conf_a or conf_b or "medium"
+    return {
+        "date": max(date_a, date_b) if (date_a and date_b) else (date_a or date_b),
+        "type": fm_a.get("type") or fm_b.get("type") or "",
+        "project": project_a if project_a else project_b,
+        "confidence": confidence,
+    }
+
+
 def _merge_notes(
     path_a: Path,
     content_a: str,
@@ -267,56 +318,17 @@ def _merge_notes(
         seen.add(r_norm)
         merged_related.append(r)
 
-    merged_fm: dict = {}
-    date_a = str(fm_a.get("date") or "")
-    date_b = str(fm_b.get("date") or "")
-    merged_fm["date"] = (
-        max(date_a, date_b) if (date_a and date_b) else (date_a or date_b)
-    )
-    merged_fm["type"] = fm_a.get("type") or fm_b.get("type") or ""
+    merged_fm = _merge_scalar_fm(fm_a, fm_b)
     merged_fm["tags"] = merged_tags
-    project_a = fm_a.get("project", "")
-    project_b = fm_b.get("project", "")
-    merged_fm["project"] = project_a if project_a else project_b
-    _conf_rank = {"high": 3, "medium": 2, "low": 1}
-    conf_a = str(fm_a.get("confidence") or "").lower()
-    conf_b = str(fm_b.get("confidence") or "").lower()
-    if _conf_rank.get(conf_b, 0) > _conf_rank.get(conf_a, 0):
-        merged_fm["confidence"] = conf_b
-    else:
-        merged_fm["confidence"] = conf_a or conf_b or "medium"
 
     # Union sources preserving order, deduplicated
-    raw_sources_a = fm_a.get("sources") or []
-    raw_sources_b = fm_b.get("sources") or []
-    if isinstance(raw_sources_a, str):
-        raw_sources_a = [raw_sources_a] if raw_sources_a.strip() else []
-    if isinstance(raw_sources_b, str):
-        raw_sources_b = [raw_sources_b] if raw_sources_b.strip() else []
-    merged_sources: list[str] = []
-    seen_sources: set[str] = set()
-    for src in list(raw_sources_a) + list(raw_sources_b):
-        s = str(src).strip()
-        if s and s not in seen_sources:
-            seen_sources.add(s)
-            merged_sources.append(s)
-    merged_fm["sources"] = merged_sources
+    merged_fm["sources"] = _union_list(fm_a.get("sources"), fm_b.get("sources"))
 
     # Preserve triggers union when merging rule notes
     if merged_fm["type"] == "rule":
-        raw_trig_a = fm_a.get("triggers") or []
-        raw_trig_b = fm_b.get("triggers") or []
-        if isinstance(raw_trig_a, str):
-            raw_trig_a = [raw_trig_a] if raw_trig_a.strip() else []
-        if isinstance(raw_trig_b, str):
-            raw_trig_b = [raw_trig_b] if raw_trig_b.strip() else []
-        merged_triggers: list[str] = []
-        seen_trigs: set[str] = set()
-        for tr in list(raw_trig_a) + list(raw_trig_b):
-            t_str = str(tr).strip()
-            if t_str and t_str.lower() not in seen_trigs:
-                seen_trigs.add(t_str.lower())
-                merged_triggers.append(t_str)
+        merged_triggers = _union_list(
+            fm_a.get("triggers"), fm_b.get("triggers"), casefold=True
+        )
         if merged_triggers:
             merged_fm["triggers"] = merged_triggers
 

@@ -496,3 +496,39 @@ class TestScanExcludesDailyNotes:
     def test_non_daily_not_excluded(self) -> None:
         assert not vault_merge._is_excluded_from_scan("Patterns/some-pattern.md")
         assert not vault_merge._is_excluded_from_scan("Debugging/some-bug.md")
+
+
+class TestMergeHelpers:
+    """QA-303: the extracted frontmatter-merge helpers."""
+
+    def test_union_list_dedupes_in_order_and_coerces_strings(self) -> None:
+        assert vault_merge._union_list(["a", "b"], "b") == ["a", "b"]
+        assert vault_merge._union_list("  ", None) == []
+        assert vault_merge._union_list(None, ["x", " x ", ""]) == ["x"]
+
+    def test_union_list_casefold_keeps_first_spelling(self) -> None:
+        assert vault_merge._union_list(["Foo"], ["foo", "Bar"], casefold=True) == [
+            "Foo",
+            "Bar",
+        ]
+        assert vault_merge._union_list(["Foo"], ["foo"]) == ["Foo", "foo"]
+
+    def test_merge_scalar_fm_picks_later_date_and_higher_confidence(self) -> None:
+        merged = vault_merge._merge_scalar_fm(
+            {"date": "2026-01-01", "type": "", "project": "", "confidence": "low"},
+            {
+                "date": "2026-02-01",
+                "type": "rule",
+                "project": "p",
+                "confidence": "high",
+            },
+        )
+        assert merged == {
+            "date": "2026-02-01",
+            "type": "rule",
+            "project": "p",
+            "confidence": "high",
+        }
+
+    def test_merge_scalar_fm_defaults_confidence_to_medium(self) -> None:
+        assert vault_merge._merge_scalar_fm({}, {})["confidence"] == "medium"
