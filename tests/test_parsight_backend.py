@@ -272,8 +272,9 @@ class TestPackaging:
             / "parsidion"
             / "scripts"
             / "parsidion"
+            / "core"
             / "parsight_backend.py"
-        ).is_file(), "parsight_backend.py must live in the parsidion namespace package"
+        ).is_file(), "parsight_backend.py must live in parsidion.core"
 
 
 class TestDocLinksRaw:
