@@ -44,6 +44,7 @@ __all__: list[str] = [
     "read_vaults_yaml",
     "render_vaults_yaml",
     "resolve_vault",
+    "resolve_vault_for_write",
     "resolve_vault_server",
     "default_vault_root",
     "resolve_templates_dir",
@@ -855,6 +856,40 @@ def resolve_vault(
     if explicit is not None and not isinstance(explicit, str):
         explicit = str(explicit)
     return _resolve_vault_cached(explicit, normalized_cwd)
+
+
+def resolve_vault_for_write(
+    explicit: str | Path | None = None,
+    cwd: str | Path | None = None,
+) -> Path:
+    """``resolve_vault()`` for entry points that write.
+
+    A rejected ``CLAUDE_VAULT`` or ``.claude/vault`` override raises
+    :class:`VaultConfigError` instead of silently selecting the default
+    vault, so a writer never mutates a vault the caller did not ask for.
+    Hooks keep calling :func:`resolve_vault`, whose fail-open fallback is
+    deliberate (SEC-P001).
+
+    Args:
+        explicit: Optional explicit vault reference (name or path).
+        cwd: Optional working directory for project-local vault lookup.
+
+    Returns:
+        Absolute Path to the resolved vault directory.
+
+    Raises:
+        VaultConfigError: If *explicit* is not an allowed vault, or a
+            lower-precedence override was rejected during resolution.
+    """
+    # Warnings are recorded only on a cache miss, so drop any cached entry
+    # (and stale warnings) to make this call observe its own resolution.
+    _resolve_vault_cached.cache_clear()
+    drain_resolution_warnings()
+    vault = resolve_vault(explicit=explicit, cwd=cwd)
+    warnings = drain_resolution_warnings()
+    if warnings:
+        raise VaultConfigError("; ".join(warnings))
+    return vault
 
 
 # Expose cache_clear on the public function for backward compatibility.

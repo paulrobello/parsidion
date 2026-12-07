@@ -71,7 +71,8 @@ import parsidion.core.vault_index as vault_index
 import parsidion.core.vault_config as vault_config  # re-exported (parsidion.vault_merge.vault_config) for tests
 import parsidion.core.vault_links as vault_links  # re-exported (parsidion.vault_merge.vault_links) for tests
 from parsidion.core.vault_path import (
-    resolve_vault,
+    VaultConfigError,
+    resolve_vault_for_write,
     active_vault_scope,
     is_path_inside_vault,
 )
@@ -774,7 +775,11 @@ def main() -> None:
     emit_usage_metric("parsidion_cli_invocations", 1.0, {"tool": "vault-merge"})
 
     # Resolve vault path
-    vault_path = resolve_vault(explicit=args.vault, cwd=os.getcwd())
+    try:
+        vault_path = resolve_vault_for_write(explicit=args.vault, cwd=os.getcwd())
+    except VaultConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
     vault_hooks.apply_configured_env_defaults(vault=vault_path)
 
     # ARC-001: enter the explicit-vault scope — argument-less resolve_vault()

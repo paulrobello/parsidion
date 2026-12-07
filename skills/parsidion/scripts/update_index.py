@@ -76,8 +76,10 @@ from parsidion.core.vault_hooks import (
     write_hook_event,
 )
 from parsidion.core.vault_path import (
+    VaultConfigError,
     get_embeddings_db_path,
     resolve_vault,
+    resolve_vault_for_write,
 )
 from parsidion.core.vault_index import (
     drain_parse_warnings,
@@ -309,7 +311,11 @@ def main() -> None:
     # dance — ``args.vault`` is passed as the ``explicit`` argument to
     # ``resolve_vault()`` here and the resolved path flows through the rest
     # of ``main()`` as the ``vault`` parameter.
-    vault_path = resolve_vault(explicit=args.vault, cwd=os.getcwd())
+    try:
+        vault_path = resolve_vault_for_write(explicit=args.vault, cwd=os.getcwd())
+    except VaultConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
 
     _singleton_guard(vault_path)
     # ENH-067: explicit --full/--incremental beats search.incremental_note_index.

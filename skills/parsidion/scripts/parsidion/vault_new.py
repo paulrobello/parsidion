@@ -17,7 +17,11 @@ from parsidion.core.otlp_metrics import emit_usage_metric
 from parsidion.core.vault_config import resolve_taxonomy
 from parsidion.core.vault_fs import ensure_vault_dirs
 from parsidion.core.vault_index import serialize_frontmatter, slugify
-from parsidion.core.vault_path import is_path_inside_vault, resolve_vault
+from parsidion.core.vault_path import (
+    VaultConfigError,
+    is_path_inside_vault,
+    resolve_vault_for_write,
+)
 
 # ENH-008 Step 2: the type→folder map and the valid type set live once in
 # ``note_schema``. ``vault-new`` excludes ``daily`` (the stop hook owns daily
@@ -187,7 +191,11 @@ Examples:
         tags = [t.strip() for t in args.tags.split(",") if t.strip()]
 
     # Resolve vault path
-    vault_path = resolve_vault(explicit=args.vault, cwd=os.getcwd())
+    try:
+        vault_path = resolve_vault_for_write(explicit=args.vault, cwd=os.getcwd())
+    except VaultConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
 
     # Build slug and target path
     slug = _build_slug(args.title)

@@ -38,7 +38,7 @@ from parsidion.core.vault_index import (
     serialize_frontmatter,
 )
 from parsidion.note_schema import STATUS_SUPERSEDED, validate_status_fields
-from parsidion.core.vault_path import resolve_vault
+from parsidion.core.vault_path import VaultConfigError, resolve_vault_for_write
 
 _SUPERSEDED_BY_FIELD = "superseded_by"
 
@@ -173,7 +173,11 @@ def main() -> None:
     args = parser.parse_args()
     emit_usage_metric("parsidion_cli_invocations", 1.0, {"tool": "vault-supersede"})
 
-    vault = resolve_vault(args.vault)
+    try:
+        vault = resolve_vault_for_write(args.vault)
+    except VaultConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
     note = _require_resolvable(args.note, vault)
 
     if args.revert:

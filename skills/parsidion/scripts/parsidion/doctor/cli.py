@@ -21,7 +21,7 @@ from pathlib import Path
 
 import parsidion.core.vault_hooks as vault_hooks
 import parsidion.core.vault_path as vault_path
-from parsidion.core.vault_path import active_vault_scope
+from parsidion.core.vault_path import VaultConfigError, active_vault_scope
 import parsidion.core.vault_fs as vault_fs
 
 from parsidion.doctor._state import (
@@ -353,7 +353,13 @@ def main() -> None:
     # observe a single source of truth.
     import parsidion.doctor._state as _state
 
-    _state._vault_path = vault_path.resolve_vault(explicit=args.vault, cwd=os.getcwd())
+    try:
+        _state._vault_path = vault_path.resolve_vault_for_write(
+            explicit=args.vault, cwd=os.getcwd()
+        )
+    except VaultConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
     # Mirror onto this shim too: main()'s callers read vault_doctor._vault_path.
     globals()["_vault_path"] = _state._vault_path
     vault_hooks.apply_configured_env_defaults(vault=_state._vault_path)

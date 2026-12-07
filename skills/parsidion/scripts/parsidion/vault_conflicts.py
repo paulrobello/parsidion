@@ -23,7 +23,9 @@ import parsidion.core.vault_hooks as vault_hooks
 import parsidion.core.vault_path as vault_path
 from parsidion.prompt_templates import render
 from parsidion.core.vault_path import (
+    VaultConfigError,
     resolve_vault,
+    resolve_vault_for_write,
     active_vault_scope,
     is_path_inside_vault,
 )
@@ -526,7 +528,12 @@ def main() -> None:
     args = parser.parse_args()
     emit_usage_metric("parsidion_cli_invocations", 1.0, {"tool": "vault-conflicts"})
 
-    vault_path = resolve_vault(explicit=args.vault, cwd=str(Path.cwd()))
+    try:
+        resolver = resolve_vault_for_write if args.execute else resolve_vault
+        vault_path = resolver(explicit=args.vault, cwd=str(Path.cwd()))
+    except VaultConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
 
     vault_hooks.apply_configured_env_defaults(vault=vault_path)
 

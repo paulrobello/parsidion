@@ -318,9 +318,11 @@ from parsidion.summarizer.queue import (  # re-exported for tests
 
 
 from parsidion.core.vault_path import (
+    VaultConfigError,
     active_vault_scope,
     list_named_vaults,
     resolve_vault,
+    resolve_vault_for_write,
 )
 from parsidion.summarizer.lock import (  # re-exported for tests
     _load_summarizer_state,
@@ -1233,7 +1235,12 @@ def main() -> None:
                 vault_rc = 1
             rc = max(rc, vault_rc)
         sys.exit(rc)
-    rc = _process_vault(resolve_vault(explicit=args.vault, cwd=os.getcwd()), args)
+    try:
+        vault_path = resolve_vault_for_write(explicit=args.vault, cwd=os.getcwd())
+    except VaultConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
+    rc = _process_vault(vault_path, args)
     if rc:
         sys.exit(rc)
 

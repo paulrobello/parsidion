@@ -866,7 +866,9 @@ def test_main_uses_backend_defaults_when_summarizer_models_are_null(
     monkeypatch.setattr(
         sys.modules["parsidion.summarizer.queue"], "get_config", fake_get_config
     )
-    monkeypatch.setattr(summarize_sessions, "resolve_vault", lambda **_: vault)
+    monkeypatch.setattr(
+        summarize_sessions, "resolve_vault_for_write", lambda **_: vault
+    )
     monkeypatch.setattr(
         summarize_sessions.vault_hooks,
         "apply_configured_env_defaults",
@@ -965,7 +967,9 @@ def test_main_requeues_write_gate_skips_in_default_queue(
     monkeypatch.setattr(
         sys.modules["parsidion.summarizer.queue"], "get_config", fake_get_config
     )
-    monkeypatch.setattr(summarize_sessions, "resolve_vault", lambda **_: vault)
+    monkeypatch.setattr(
+        summarize_sessions, "resolve_vault_for_write", lambda **_: vault
+    )
     monkeypatch.setattr(
         summarize_sessions.vault_hooks,
         "apply_configured_env_defaults",
@@ -1050,7 +1054,7 @@ def test_main_cli_model_overrides_large_model_while_cluster_uses_backend_default
         sys.modules["parsidion.summarizer.queue"], "get_config", fake_get_config
     )
     monkeypatch.setattr(
-        summarize_sessions, "resolve_vault", lambda **_: tmp_path / "vault"
+        summarize_sessions, "resolve_vault_for_write", lambda **_: tmp_path / "vault"
     )
     monkeypatch.setattr(
         summarize_sessions.vault_hooks,

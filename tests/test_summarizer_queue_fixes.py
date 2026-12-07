@@ -631,7 +631,7 @@ def test_main_retry_dead_letters_dry_run_reports_unrecoverable(
     (vault / "pending_summaries.jsonl").write_text("", encoding="utf-8")
 
     # A tmp vault is not an allowlisted vault; resolve it like main() would.
-    monkeypatch.setattr(mod, "resolve_vault", lambda **_: vault)
+    monkeypatch.setattr(mod, "resolve_vault_for_write", lambda **_: vault)
     monkeypatch.setattr(
         sys,
         "argv",
@@ -734,7 +734,7 @@ def test_run_doctor_goes_through_run_with_pgkill(
 
     monkeypatch.setattr(mod, "run_with_pgkill", _fake_pgkill)
     monkeypatch.setattr(mod.subprocess, "run", _boom)
-    monkeypatch.setattr(mod, "resolve_vault", lambda **_: vault)
+    monkeypatch.setattr(mod, "resolve_vault_for_write", lambda **_: vault)
     monkeypatch.setattr(
         sys,
         "argv",
@@ -758,7 +758,7 @@ def test_run_doctor_timeout_warns_and_continues(
     (vault / "pending_summaries.jsonl").write_text("", encoding="utf-8")
 
     monkeypatch.setattr(mod, "run_with_pgkill", lambda *_a, **_k: ("timeout", None))
-    monkeypatch.setattr(mod, "resolve_vault", lambda **_: vault)
+    monkeypatch.setattr(mod, "resolve_vault_for_write", lambda **_: vault)
     monkeypatch.setattr(
         sys,
         "argv",
@@ -790,7 +790,7 @@ def test_run_doctor_configured_timeout_overrides_default(
         return ("timeout", None)
 
     monkeypatch.setattr(mod, "run_with_pgkill", fake_run_with_pgkill)
-    monkeypatch.setattr(mod, "resolve_vault", lambda **_: vault)
+    monkeypatch.setattr(mod, "resolve_vault_for_write", lambda **_: vault)
     monkeypatch.setattr(
         sys,
         "argv",
