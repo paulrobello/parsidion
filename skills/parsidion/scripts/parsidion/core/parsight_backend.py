@@ -416,9 +416,9 @@ def _run_parsight(
     those cases (the process never finished), so callers logging failure
     detail should only look at ``proc.stderr`` when ``proc`` is not None.
 
-    SEC-122 / ARC-048f: delegates to ``parsidion.subproc_util.run_with_pgkill`` —
+    SEC-122 / ARC-048f: delegates to ``parsidion.core.subproc_util.run_with_pgkill`` —
     the shared process-group-kill implementation extracted from this and
-    ``parsidion.ai_backend._run_prompt_subprocess`` (which had drifted). The 3a wave
+    ``parsidion.core.ai_backend._run_prompt_subprocess`` (which had drifted). The 3a wave
     should repoint ai_backend at the same helper.
 
     SEC-206: the child env is the ``_PARSIGHT_ENV_KEYS`` allowlist, not

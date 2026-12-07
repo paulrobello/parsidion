@@ -23,7 +23,7 @@ Stdlib-only (``dataclasses`` + ``typing``). Values pass through unchanged
 -- no coercion, no canonical defaults invented. A field value of ``None``
 means "absent from the file", mirroring the dict :func:`load_config` returns.
 Validation (unknown keys, type mismatches) stays warn-only and lives in
-:func:`parsidion.vault_config.validate_config`; this module never raises on shape.
+:func:`parsidion.core.vault_config.validate_config`; this module never raises on shape.
 
 The dataclasses deliberately default every field to ``None`` even when the
 field's allowed-type tuple does not include ``NoneType`` (e.g. ``backend: str``
@@ -78,7 +78,7 @@ __all__ = [
 #
 # ARC-007: fields carry the REAL code defaults (moved from the inline
 # defaults callers passed to get_config), so ``load_typed_config()`` readers
-# get absent-key defaults for free and parsidion.vault_config.get_config can use the
+# get absent-key defaults for free and parsidion.core.vault_config.get_config can use the
 # schema as its default source. Fields still declared ``= None`` have no
 # single code default (absent key, model names, or context-dependent values
 # such as subagent_stop_hook.min_messages) — get_config falls back to the
@@ -1064,7 +1064,7 @@ class DefaultsConfig:
 @dataclass
 class EventLogConfig:
     """Hook event log (all hooks — structured JSON events via
-    ``parsidion.vault_hooks.write_hook_event``)."""
+    ``parsidion.core.vault_hooks.write_hook_event``)."""
 
     enabled: bool = field(
         default=True,
@@ -1265,8 +1265,8 @@ class VaultAppConfig:
     in the file is not distinguishable from this view (check the dict from
     :func:`load_config` if you need that); individual field values are
     ``None`` for keys absent from the file. Construct via :meth:`from_dict`
-    or :func:`parsidion.vault_config.load_typed_config`; the dataclasses carry no
-    validation -- that remains :func:`parsidion.vault_config.validate_config`'s job.
+    or :func:`parsidion.core.vault_config.load_typed_config`; the dataclasses carry no
+    validation -- that remains :func:`parsidion.core.vault_config.validate_config`'s job.
     """
 
     # ``default_factory=lambda: X()`` (rather than ``= X``) sidesteps a pyright
@@ -1322,11 +1322,11 @@ class VaultAppConfig:
 
         Values pass through unchanged -- no coercion. Absent keys default to
         ``None`` on the section dataclass. Unknown sections/keys and non-mapping
-        section values are skipped silently; :func:`parsidion.vault_config.validate_config`
+        section values are skipped silently; :func:`parsidion.core.vault_config.validate_config`
         is responsible for warning about them.
 
         Args:
-            parsed: The dict returned by :func:`parsidion.vault_config.load_config`.
+            parsed: The dict returned by :func:`parsidion.core.vault_config.load_config`.
 
         Returns:
             A populated :class:`VaultAppConfig`. Returns an instance whose

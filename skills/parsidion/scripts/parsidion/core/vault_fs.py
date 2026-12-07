@@ -62,7 +62,7 @@ __all__: list[str] = [
     # Vault directory management
     "ensure_vault_dirs",
     # Re-exported from vault_constants for callers that import via vault_fs
-    # (test_vault_imports asserts parsidion.vault_fs.TRANSCRIPT_CATEGORY_LABELS works).
+    # (test_vault_imports asserts parsidion.core.vault_fs.TRANSCRIPT_CATEGORY_LABELS works).
     "TRANSCRIPT_CATEGORY_LABELS",
     # Security gates
     "is_trusted_executable",

@@ -87,7 +87,7 @@ def pid_file(vault: Path | None = None) -> Path:
 
     ARC-003: *vault* is threaded explicitly from ``main()``. When omitted,
     falls back to :func:`resolve_vault` so legacy callers (e.g. tests that
-    relied on the previous ``parsidion.vault_common.VAULT_ROOT`` mutation) still get a
+    relied on the previous ``parsidion.core.vault_path.VAULT_ROOT`` mutation) still get a
     usable path.
     """
     if vault is None:
@@ -521,7 +521,7 @@ def main() -> None:
     args = _parse_args()
 
     # ARC-003: resolve once, thread explicitly. No more mutation of
-    # ``parsidion.vault_common.VAULT_ROOT`` and no more ``resolve_vault.cache_clear()``
+    # ``parsidion.core.vault_path.VAULT_ROOT`` and no more ``resolve_vault.cache_clear()``
     # dance — ``args.vault`` is passed as the ``explicit`` argument to
     # ``resolve_vault()`` here and the resolved path flows through the rest
     # of ``main()`` as the ``vault`` parameter.

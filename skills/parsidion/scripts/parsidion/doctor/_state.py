@@ -168,7 +168,7 @@ def _rel(path: Path, vault_path: Path | None = None) -> str:
     Args:
         path: Absolute note path.
         vault_path: Explicit vault root. Falls back to this module's
-            ``_vault_path``, then ``parsidion.vault_path.resolve_vault()``.
+            ``_vault_path``, then ``parsidion.core.vault_path.resolve_vault()``.
     """
     if vault_path is not None:
         return str(path.relative_to(vault_path))
@@ -248,7 +248,7 @@ is_process_running = vault_hooks.is_process_running
 # Every execute-mode content mutation and rename below is preceded by a call
 # to _backup_note() so an operator can recover the pre-fix version of a note
 # from an unattended --fix-all run. ".trash" is already in
-# parsidion.vault_index.EXCLUDE_DIRS so backups are invisible to search/indexing.
+# parsidion.core.vault_index.EXCLUDE_DIRS so backups are invisible to search/indexing.
 #
 # QA-001: the implementation now lives in parsidion.core.vault_fs.backup_note (canonical
 # signature ``(note_path, vault)``). This wrapper keeps doctor's existing

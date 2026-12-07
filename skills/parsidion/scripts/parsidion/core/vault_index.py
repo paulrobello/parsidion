@@ -121,7 +121,7 @@ __all__: list[str] = [
     # Graph parsing
     "parse_related_stems",
     # Private helpers re-exported because tests reach into them via the
-    # vault_index shim (e.g. ``parsidion.vault_index._walk_vault_notes(tmp_vault)``).
+    # vault_index shim (e.g. ``parsidion.core.vault_index._walk_vault_notes(tmp_vault)``).
     "_find_notes_by_project_walk",
     "_find_notes_by_type_walk",
     "_find_recent_notes_walk",

@@ -319,6 +319,8 @@ All hooks read `<resolved vault>/config.yaml` for settings (see [Configuration](
 | UserPromptSubmit | `user_prompt_submit_hook.py` | 15 s | `user_prompt_submit_hook` | Injects vault recall before each turn |
 | PreToolUse | `pre_tool_use_hook.py` | 10 s | `pre_tool_use_hook` | Injects matching rule notes for file tools; entry matcher `Read\|Edit` |
 
+Claude Code hook `timeout` values are in seconds; reinstalling migrates older millisecond registrations.
+
 Transcript compatibility for stop hooks:
 - Claude Code JSONL (`type: "assistant" | "user"`)
 - pi JSONL (`type: "message"` + `message.role`)
@@ -620,7 +622,7 @@ For the per-tool flag reference and the install/uninstall commands, see [docs/US
   ```json
   {
     "command": "uv run --no-project ~/.claude/skills/parsidion/scripts/session_start_hook.py --ai",
-    "timeout": 60000
+    "timeout": 60
   }
   ```
 - If timeouts persist, increase `ai_timeout` in `<resolved vault>/config.yaml` (grok-4.6 headless commonly needs 60 s).

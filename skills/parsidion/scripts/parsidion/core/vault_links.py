@@ -36,7 +36,7 @@ __all__ = [
     # QA-005 / ARC-012: stdlib modules (re, os, subprocess) are deliberately
     # NOT re-exported -- callers ``import re`` etc. directly. The single
     # private helper below is re-exported because doctor/check.py reaches
-    # into it via the shim (``parsidion.vault_links._iter_unprotected_spans``).
+    # into it via the shim (``parsidion.core.vault_links._iter_unprotected_spans``).
     "_iter_unprotected_spans",
 ]
 

@@ -46,12 +46,12 @@ def get_default_queries_file(vault: Path | None = None) -> Path:
     """Return the default queries file path for the given vault.
 
     ARC-011: Replaces the module-level ``DEFAULT_QUERIES_FILE`` constant that
-    baked ``parsidion.vault_path.VAULT_ROOT`` at import time, preventing correct
+    baked ``parsidion.core.vault_path.VAULT_ROOT`` at import time, preventing correct
     operation when the active vault is switched at runtime.
 
     Args:
         vault: Optional explicit vault path.  When ``None``, resolves via
-            ``parsidion.vault_path.resolve_vault()``.
+            ``parsidion.core.vault_path.resolve_vault()``.
 
     Returns:
         Path to ``embed_eval_queries.yaml`` inside the resolved vault.

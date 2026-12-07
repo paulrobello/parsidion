@@ -587,7 +587,7 @@ def _clear_typed_config_cache() -> None:
 # ---------------------------------------------------------------------------
 #
 # ARC-023: this helper previously lived on vault_search.py as ``_apply_decay``
-# and was lazy-imported by parsidion.parsight_backend._decayed_score to avoid the
+# and was lazy-imported by parsidion.core.parsight_backend._decayed_score to avoid the
 # vault_search ↔ parsight_backend top-level import cycle (vault_search imports
 # parsight_backend at module top; parsight_backend needed parsidion.vault_search._apply_decay).
 # Moving it here — a true leaf module both files already depend on — lets both

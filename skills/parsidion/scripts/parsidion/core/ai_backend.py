@@ -390,9 +390,9 @@ def _run_prompt_subprocess(
 ) -> subprocess.CompletedProcess[str] | None:
     """Run a prompt AI subprocess with process-group kill on timeout.
 
-    SEC-122 / ARC-048f: thin wrapper over ``parsidion.subproc_util.run_with_pgkill``,
+    SEC-122 / ARC-048f: thin wrapper over ``parsidion.core.subproc_util.run_with_pgkill``,
     the single canonical implementation. Previously this module and
-    ``parsidion.parsight_backend._run_parsight`` each rolled their own SIGTERM → SIGKILL
+    ``parsidion.core.parsight_backend._run_parsight`` each rolled their own SIGTERM → SIGKILL
     escalation and the two had already drifted. Returns ``None`` on launch
     failure (matches the prior ``OSError`` swallowing contract) and re-raises
     ``subprocess.TimeoutExpired`` semantics via the shared helper's
@@ -616,7 +616,7 @@ def _resolve_configured_binary(
     wrong binary.
 
     SEC-007: a path-like value must additionally pass
-    ``parsidion.vault_fs.is_trusted_executable`` (owned by the current uid, not
+    ``parsidion.core.vault_fs.is_trusted_executable`` (owned by the current uid, not
     group/world-writable) — a synced config.yaml must not be able to point
     the backend at an attacker-writable script. On failure the *default*
     command name (when given) is resolved via ``shutil.which`` as a

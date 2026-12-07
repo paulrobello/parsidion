@@ -57,7 +57,7 @@ __all__: list[str] = [
     "to_json",
     "render_report",
     # Private helper re-exported because tests reach into it via the shim
-    # (``parsidion.vault_health._grade_for(score)`` in test_vault_health.py).
+    # (``parsidion.core.vault_health._grade_for(score)`` in test_vault_health.py).
     "_grade_for",
 ]
 
@@ -303,7 +303,7 @@ def score_queue_health(vault: Path) -> DimensionScore:
 def score_graph_connectivity(vault: Path) -> DimensionScore:
     """Graph connectivity: ``100 × (1 - orphans / total)`` plus a cluster penalty.
 
-    Reuses ``parsidion.vault_metrics.collect_graph`` so the definition of "orphan"
+    Reuses ``parsidion.core.vault_metrics.collect_graph`` so the definition of "orphan"
     (no ``related`` AND no incoming links) matches what ``--graph`` reports.
     """
     weight = DIMENSION_WEIGHTS["graph_connectivity"]

@@ -121,7 +121,10 @@ def _build_parser() -> argparse.ArgumentParser:
         parser,
         metavar="PATH",
         type=Path,
-        help="Path to vault root (default: VAULT_ROOT env, ~/ParsidionVault, or legacy ~/ClaudeVault if it exists)",
+        help=(
+            "Vault path or registered name (default: project .claude/vault, "
+            "CLAUDE_VAULT, the vaults.yaml default, then ~/ParsidionVault)."
+        ),
     )
     parser.add_argument(
         "--fix-frontmatter",
@@ -139,9 +142,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "--fix-all",
         action="store_true",
         help=(
-            "Run all fix steps: frontmatter repair, tag dedup, subfolder migration, "
-            "and daily note migration. Equivalent to --fix-frontmatter --fix-tags "
-            "--migrate-daily-notes --execute."
+            "Run every fix mode and apply: frontmatter repair, tag dedup, prefix "
+            "stripping (bulk rename + wikilink rewrite), subfolder migration, "
+            "daily-note migration, permission tightening. Equivalent to "
+            "--fix-frontmatter --fix-tags --strip-prefixes --migrate-subfolders "
+            "--migrate-daily-notes --fix-permissions --execute. "
+            "Never implies --prune-trash."
         ),
     )
     parser.add_argument(

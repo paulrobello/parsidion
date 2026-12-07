@@ -1,7 +1,7 @@
 """Shared subprocess helper: start_new_session + process-group kill on timeout.
 
-SEC-122 / ARC-048f: ``parsidion.ai_backend._run_prompt_subprocess`` and
-``parsidion.parsight_backend._run_parsight`` each implemented this pattern separately and
+SEC-122 / ARC-048f: ``parsidion.core.ai_backend._run_prompt_subprocess`` and
+``parsidion.core.parsight_backend._run_parsight`` each implemented this pattern separately and
 the two had already drifted (different escalation orderings, different
 fallback handling). This module is the single canonical implementation.
 

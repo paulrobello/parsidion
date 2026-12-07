@@ -62,9 +62,9 @@ __all__: list[str] = [
 
 # ARC-023: write_hook_event (and its _HOOK_EVENTS_* constants) moved to
 # vault_fs — the filesystem/I-O layer — to break the vault_fs <-> vault_hooks
-# cycle (parsidion.vault_fs.append_to_pending needs to log a drop event, which used to
+# cycle (parsidion.core.vault_fs.append_to_pending needs to log a drop event, which used to
 # pull in vault_hooks, which itself imports vault_fs). It is re-exported here
-# via the ``from .vault_fs import ...`` line below, so parsidion.vault_hooks.write_hook_event
+# via the ``from .vault_fs import ...`` line below, so parsidion.core.vault_hooks.write_hook_event
 # and every ``from .vault_hooks import write_hook_event`` caller keep working.
 
 
@@ -592,7 +592,7 @@ def is_process_running(pid: int) -> bool:
     model means it is not one of our stale processes — the old True made
     a leftover ``pid: 1`` permanently block every PID-file singleton guard
     (doctor runs were stuck until the state file was hand-edited). Callers
-    that need real mutual exclusion use ``parsidion.vault_fs.try_singleton_lock``
+    that need real mutual exclusion use ``parsidion.core.vault_fs.try_singleton_lock``
     (flock), not this probe.
 
     Args:

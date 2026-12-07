@@ -260,7 +260,7 @@ def _pack_vector(vec: list[float]) -> bytes:
 def _note_title(note_path: Path, content: str) -> str:
     """Extract note title from first # heading, falling back to filename stem.
 
-    Delegates to ``parsidion.vault_index.extract_title`` — the canonical implementation.
+    Delegates to ``parsidion.core.vault_index.extract_title`` — the canonical implementation.
     See ARC-009.
 
     Args:

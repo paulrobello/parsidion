@@ -307,7 +307,7 @@ Default model: the configured backend's small tier (`ai_models.<backend>.small` 
 {
   "type": "command",
   "command": "uv run --no-project ~/.claude/skills/parsidion/scripts/session_start_hook.py",
-  "timeout": 60000
+  "timeout": 60
 }
 ```
 
@@ -704,7 +704,7 @@ A Claude Code agent definition (runs on Haiku) that scans `~/ParsidionVault/` fo
 
 **Location:** the stdlib library implementations in `skills/parsidion/scripts/parsidion/core/` (`yaml_lite.py`, `frontmatter.py`, `note_index.py`, `note_docs.py`, `vault_config.py`, `vault_schema.py`, `vault_path.py`, `vault_fs.py`, `vault_index.py`, `vault_hooks.py`, `vault_adaptive.py`, `vault_links.py`, `vault_constants.py`, `vault_metrics.py`, `vault_health.py`, `subproc_util.py`, `ai_backend.py`, `parsight_backend.py`, `transcript_reader.py`, `otlp_metrics.py`, `rule_triggers.py`). The former flat re-export shims (`vault_common.py`, `vault_config.py`, …) were retired in ARC-200 step 2: each `parsidion/<name>.py` file remains in the wheel as a raising stub whose ImportError names its `parsidion.core.*` replacement. `core/transcript_reader.py` is the unified byte-bounded transcript tail reader (ENH-018) and `core/vault_schema.py` is the typed config schema every config default derives from (ARC-007).
 
-The shared utility library used by all hook scripts and the index generator. Uses only Python stdlib (no third-party dependencies). As of ARC-005, the implementation has been split into focused sub-modules; ARC-004 moved these implementations into the `core/` subpackage and added `tests/test_stdlib_only.py` (ARC-201 moved everything under the `parsidion.*` namespace and ARC-200 step 2 retired the re-export shims behind which the split originally hid), which enforces the stdlib-only constraint by importing every `core/*` module and hook in a fresh interpreter with 12 third-party modules (`rich`, `fastembed`, `sqlite_vec`/`sqlitevec`, `anyio`, `yaml`/`pyyaml`, `numpy`, `PIL`/`pillow`, `requests`, `aiohttp`) poisoned in `sys.modules` — a forbidden import, even a transitive one, fails the gate.
+The shared utility library used by all hook scripts and the index generator. Uses only Python stdlib (no third-party dependencies). As of ARC-005, the implementation has been split into focused sub-modules; ARC-004 moved these implementations into the `core/` subpackage and added `tests/test_stdlib_only.py` (ARC-201 moved everything under the `parsidion.*` namespace and the re-export shims behind which the split originally hid were retired in ARC-200 step 2 and deleted outright in ARC-306), which enforces the stdlib-only constraint by importing every `core/*` module and hook in a fresh interpreter with 12 third-party modules (`rich`, `fastembed`, `sqlite_vec`/`sqlitevec`, `anyio`, `yaml`/`pyyaml`, `numpy`, `PIL`/`pillow`, `requests`, `aiohttp`) poisoned in `sys.modules` — a forbidden import, even a transitive one, fails the gate.
 
 **Key functions:**
 
@@ -766,7 +766,7 @@ The shared utility library used by all hook scripts and the index generator. Use
 - No external dependencies (stdlib only) for maximum portability in hook contexts
 - Custom YAML parser via regex rather than importing `pyyaml`; the config parser (`_parse_config_yaml`) is similarly stdlib-only
 - File walking excludes `.obsidian/`, `Templates/`, `.git/`, `.trash/`, `TagsRoutes/`
-- ARC-005 split: implementation lives in focused submodules inside `parsidion/core/` (the former `vault_common.py` re-export facade was retired in ARC-200 step 2) (`vault_config`, `vault_schema`, `vault_constants`, `vault_path`, `vault_fs`, `vault_index`, `vault_hooks`, `vault_adaptive`, `vault_links`, `vault_metrics`, `vault_health`, `subproc_util`, `yaml_lite`, `frontmatter`, `note_index`, `note_docs`, plus `ai_backend`, `parsight_backend`, `transcript_reader`, `otlp_metrics`, `rule_triggers`) to reduce per-file LOC and improve maintainability. `core/rule_triggers.py` loads and matches `type: rule` note triggers, shared by the UserPromptSubmit and PreToolUse hooks
+- ARC-005 split: implementation lives in focused submodules inside `parsidion/core/` (the former `vault_common.py` re-export facade was removed; `import parsidion.vault_common` now fails with `ModuleNotFoundError`) (`vault_config`, `vault_schema`, `vault_constants`, `vault_path`, `vault_fs`, `vault_index`, `vault_hooks`, `vault_adaptive`, `vault_links`, `vault_metrics`, `vault_health`, `subproc_util`, `yaml_lite`, `frontmatter`, `note_index`, `note_docs`, plus `ai_backend`, `parsight_backend`, `transcript_reader`, `otlp_metrics`, `rule_triggers`) to reduce per-file LOC and improve maintainability. `core/rule_triggers.py` loads and matches `type: rule` note triggers, shared by the UserPromptSubmit and PreToolUse hooks
 
 ### Index Generator
 
@@ -917,7 +917,7 @@ Analytics CLI for vault health and activity. All modes output to stdout; Rich fo
 | `--timeline N` | Activity bar chart of notes created per day for last N days (default: 30) |
 | `--summarizer-progress` | Live feedback from a running `summarize_sessions.py` |
 
-The health-score module lives at `skills/parsidion/scripts/parsidion/core/vault_health.py` (stdlib-only; the former `vault_health.py` re-export shim was retired to a raising stub in ARC-200 step 2). Frontmatter and wikilink validity reuses `vault_doctor.scan_notes_readonly` — the same `check_note` path the repair pipeline uses — so there is exactly one validator.
+The health-score module lives at `skills/parsidion/scripts/parsidion/core/vault_health.py` (stdlib-only; the former top-level `vault_health.py` re-export shim was deleted in ARC-306). Frontmatter and wikilink validity reuses `vault_doctor.scan_notes_readonly` — the same `check_note` path the repair pipeline uses — so there is exactly one validator.
 
 #### vault-export
 
@@ -1348,7 +1348,7 @@ defaults:
   haiku_model: claude-haiku-4-5-20251001  # Legacy haiku-tier fallback used by session hooks and vault_doctor repair
 
 # Hook event log (all hooks — structured JSON events via
-# ``parsidion.vault_hooks.write_hook_event``).
+# ``parsidion.core.vault_hooks.write_hook_event``).
 event_log:
   enabled: true  # Write structured JSON events to hook_events.log
   max_lines: 10000  # Rotate (keep the second half) when the log exceeds this many lines
@@ -1657,19 +1657,6 @@ parsidion/
     │   │   │   ├── merge/               # vault_merge.py split (scan, lookup, preview, frontmatter, ai_helpers, display, index)
     │   │   │   ├── search/              # vault_search.py split (embeddings, metadata, format, _common)
     │   │   │   └── stats/               # vault_stats.py split (health, rollups, dashboard, operations, graph, overview, summary, cli, _common)
-    │   │   ├── vault_common.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.{vault_config,vault_path,vault_fs,vault_index,vault_hooks,vault_adaptive}
-    │   │   ├── vault_config.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_config
-    │   │   ├── vault_path.py            # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_path
-    │   │   ├── vault_fs.py              # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_fs
-    │   │   ├── vault_index.py           # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_index
-    │   │   ├── vault_hooks.py           # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_hooks
-    │   │   ├── vault_adaptive.py        # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_adaptive
-    │   │   ├── vault_links.py           # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_links
-    │   │   ├── vault_constants.py       # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_constants
-    │   │   ├── vault_metrics.py         # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_metrics
-    │   │   ├── vault_health.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.vault_health (ENH-007)
-    │   │   ├── subproc_util.py          # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.subproc_util
-    │   │   ├── transcript_reader.py     # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.transcript_reader (ENH-018)
     │   │   ├── vault_search.py          # Unified search CLI: semantic (QUERY), metadata (--tag/--folder/...), or body search (--grep); implementation split into cli/search/
     │   │   ├── vault_tui.py             # Interactive curses TUI (extracted from vault_search.py)
     │   │   ├── vault_new.py             # CLI to scaffold vault notes from templates (vault-new)
@@ -1679,8 +1666,6 @@ parsidion/
     │   │   ├── vault_conflicts.py       # CLI to detect contradictory notes (vault-conflicts)
     │   │   ├── vault_review.py          # Curses TUI to review pending_summaries.jsonl (vault-review)
     │   │   ├── vault_supersede.py       # CLI to retire/restore notes via the supersession contract (vault-supersede)
-    │   │   ├── ai_backend.py            # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.ai_backend (claude-cli, codex-cli, grok-cli)
-    │   │   ├── parsight_backend.py      # RETIRED (ARC-200 step 2): raising stub → import parsidion.core.parsight_backend (availability probe + subprocess transport)
     │   │   ├── agent_adapter.py         # Adapter registry driving hooks + connect/disconnect for claude/codex/antigravity/pi/omp + opt-in external drop-ins (ARC-020, ENH-006)
     │   │   ├── agent_pipeline.py    # Shared session-end persistence and summarizer launch
     │   │   ├── note_schema.py           # Single source of truth for note types, folders, required fields (ENH-008)

@@ -142,7 +142,7 @@ EVAL_QUERIES: list[dict[str, Any]] = [
 def parse_skill_frontmatter() -> tuple[str, str]:
     """Parse name and description from SKILL.md frontmatter.
 
-    Uses ``parsidion.vault_index.parse_frontmatter`` which supports multi-line
+    Uses ``parsidion.core.vault_index.parse_frontmatter`` which supports multi-line
     scalar block indicators (``>``, ``|``, ``>-``, ``|-``).
     """
     content = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
