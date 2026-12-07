@@ -22,6 +22,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import parsidion.vault_embed_serve as vault_embed_serve
 from parsidion.core import vault_metrics
@@ -39,6 +40,9 @@ from parsidion.cli.search._common import (
     _configured_search_backend,
 )
 from parsidion.core.vault_config import apply_decay_score, resolve_decay_params
+
+if TYPE_CHECKING:
+    from fastembed import TextEmbedding
 
 
 def _open_db_semantic(db_path: Path) -> sqlite3.Connection:
@@ -117,9 +121,9 @@ def _apply_decay(
 
 
 @functools.lru_cache(maxsize=2)
-def _get_embedding_model(model_name: str):  # type: ignore[no-untyped-def]
+def _get_embedding_model(model_name: str) -> TextEmbedding:
     """Return a process-cached fastembed ``TextEmbedding`` for *model_name*."""
-    from fastembed import TextEmbedding  # type: ignore[import-untyped]
+    from fastembed import TextEmbedding
 
     return TextEmbedding(model_name=model_name)
 

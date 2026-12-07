@@ -12,8 +12,12 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from parsidion.core import vault_metrics
+
+if TYPE_CHECKING:
+    from rich.console import Console
 
 
 # ---------------------------------------------------------------------------
@@ -21,13 +25,17 @@ from parsidion.core import vault_metrics
 # ---------------------------------------------------------------------------
 
 
-def _get_console():  # type: ignore[return]
-    """Return the shared Rich Console instance, importing rich lazily."""
-    from rich.console import Console  # noqa: PLC0415
+_console: Console | None = None
 
-    if not hasattr(_get_console, "_instance"):
-        _get_console._instance = Console()  # type: ignore[attr-defined]
-    return _get_console._instance  # type: ignore[attr-defined]
+
+def _get_console() -> Console:
+    """Return the shared Rich Console instance, importing rich lazily."""
+    global _console
+    if _console is None:
+        from rich.console import Console  # noqa: PLC0415
+
+        _console = Console()
+    return _console
 
 
 # ---------------------------------------------------------------------------
