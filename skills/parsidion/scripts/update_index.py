@@ -28,6 +28,7 @@ MANIFEST.md files (detailed note listings in table format).
 Uses only Python stdlib.
 """
 
+import argparse
 import atexit
 import os
 import sqlite3
@@ -36,6 +37,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 import parsidion.core.parsight_backend as parsight_backend
 from parsidion.cli.index.build import build_index
@@ -238,6 +240,280 @@ def _reseed_index_state(vault: Path, snapshot: list[tuple[str, float, str]]) -> 
 _EMBED_WAIT_S = 300  # bound on waiting for the embeddings child before --rebuild-graph
 
 
+class _RenderedDocs(NamedTuple):
+    """Generated index documents plus the note_index rows built alongside them."""
+
+    claude_md: str
+    tags_md: str
+    folder_notes: dict
+    note_count: int
+    tag_count: int
+    db_rows: list[NoteEntry]
+    current_stems: set[str]
+
+
+def _resolve_incremental(args: argparse.Namespace, vault_path: Path) -> bool:
+    """ENH-067: explicit --full/--incremental beats search.incremental_note_index."""
+    if args.full:
+        return False
+    if args.incremental:
+        return True
+    return bool(get_config("search", "incremental_note_index", True, vault=vault_path))
+
+
+def _render_docs(
+    vault_path: Path,
+    *,
+    incremental_index: bool,
+    db_existed_at_start: bool,
+    now_dt: datetime,
+) -> _RenderedDocs:
+    """Render CLAUDE.md / TAGS.md and collect the note_index rows.
+
+    Incremental mode with an existing DB renders the docs from the indexed rows
+    (O(changed): no note parsing) and lets the apply step update note_index;
+    every other case runs the parse-based generation (also the byte-equivalence
+    seam's parse side).
+    """
+    now_str: str = now_dt.strftime("%Y-%m-%d %H:%M")
+    rows_read: list[NoteEntry] | None = None
+    notes: list[Path] = []
+    if incremental_index and db_existed_at_start:
+        notes = all_vault_notes_walk(vault=vault_path)
+        _incremental_note_index(vault_path, notes=notes)
+        rows_read = load_note_index_rows(vault_path)
+    if rows_read is not None:
+        claude_md, tags_md, folder_notes, tag_counter = render_docs_from_rows(
+            rows_read,
+            vault=vault_path,
+            total_notes=len(notes),
+            now=now_dt,
+        )
+        return _RenderedDocs(
+            claude_md,
+            tags_md,
+            folder_notes,
+            len(notes),
+            len(tag_counter),
+            [],
+            set(),
+        )
+    (
+        claude_md,
+        note_count,
+        tag_count,
+        folder_notes,
+        db_rows,
+        tag_counter,
+    ) = build_index(vault=vault_path, now=now_dt)
+    return _RenderedDocs(
+        claude_md,
+        build_tags_md(tag_counter, now_str),
+        folder_notes,
+        note_count,
+        tag_count,
+        db_rows,
+        {row.stem for row in db_rows},
+    )
+
+
+def _write_docs_and_commit(vault_path: Path, docs: _RenderedDocs, now_str: str) -> int:
+    """Write CLAUDE.md, TAGS.md and MANIFEST.md files, commit them, return manifest count."""
+    index_path: Path = vault_path / "CLAUDE.md"
+    # QA-017: atomic write — CLAUDE.md is read by session_start_hook at every
+    # session start, so a half-written file injects truncated context into a
+    # live agent session. Same pattern vault_links/vault_doctor already use.
+    atomic_write_text(index_path, docs.claude_md)
+
+    tags_path: Path = vault_path / "TAGS.md"
+    atomic_write_text(tags_path, docs.tags_md)
+
+    manifest_paths: list[Path] = build_manifests(
+        docs.folder_notes, vault=vault_path, now_str=now_str
+    )
+
+    # Commit CLAUDE.md + TAGS.md + all MANIFEST.md files together
+    git_commit_vault(
+        "chore(vault): rebuild index, tags, and manifests",
+        paths=[index_path, tags_path] + manifest_paths,
+        vault=vault_path,
+    )
+    return len(manifest_paths)
+
+
+def _log_index_event(vault_path: Path, docs: _RenderedDocs, hook_start: float) -> None:
+    """Surface frontmatter parse warnings (stderr is swallowed by hook callers)
+    via the same hook_events.log read by `vault-stats --hooks N`."""
+    parse_warnings = drain_parse_warnings()
+    event_extra: dict[str, object] = {
+        "notes_indexed": docs.note_count,
+        "tags": docs.tag_count,
+    }
+    if parse_warnings:
+        event_extra["parse_warnings"] = len(parse_warnings)
+        event_extra["parse_warning_samples"] = parse_warnings[:5]
+    write_hook_event(
+        hook="IndexRebuild",
+        project=vault_path.name,
+        duration_ms=(time.monotonic() - hook_start) * 1000,
+        vault=vault_path,
+        **event_extra,
+    )
+
+
+def _run_embeddings_child(
+    args: argparse.Namespace,
+    vault_path: Path,
+    docs: _RenderedDocs,
+    *,
+    db_existed_at_start: bool,
+    full_state_snapshot: list[tuple[str, float, str]] | None,
+) -> tuple[int, bool]:
+    """Spawn the embeddings build for this vault; return ``(exit_code, spawned)``.
+
+    Incremental when the DB already exists; full rebuild when it does not.
+    ARC-011: stderr is redirected to a log file so silent failures are
+    visible.  Check ~/.claude/logs/parsidion-embed.log when embeddings
+    seem stale.
+
+    QA-009: a user without the `search` extra sees a cheerful "launched"
+    banner while the child exits 1 with an ImportError in the log file and
+    embeddings silently never build. After spawning, poll() briefly — if the
+    child died within the grace window it almost certainly failed to import
+    (a real embed run takes seconds), so report that explicitly and surface
+    the log path instead of the false success banner.
+    QA-021: close the parent's copy of `_embed_log` after spawn. The fd is
+    intentionally inherited by the detached child, but the parent leaking
+    its own handle is unnecessary.
+    """
+    db_path = get_embeddings_db_path(vault=vault_path)
+    build_script = Path(__file__).parent / "build_embeddings.py"
+    if not build_script.exists():
+        return 0, False
+    cmd = ["uv", "run", "--no-project", str(build_script)]
+    # The child must target the resolved vault, not its own default.
+    cmd.extend(["--vault", str(vault_path)])
+    if db_path.exists():
+        cmd.append("--incremental")
+        label = "incremental"
+    else:
+        label = "full"
+    _embed_log_dir = Path.home() / ".claude" / "logs"
+    _embed_log_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _embed_log = open(  # noqa: SIM115
+        _embed_log_dir / "parsidion-embed.log",
+        "a",
+        encoding="utf-8",
+    )
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=_embed_log,
+        start_new_session=True,
+    )
+    # Give the child a short grace window. A successful embedding run
+    # takes seconds (loads a ~67 MB ONNX model); if it has already
+    # exited within 1 s, it almost certainly failed to import.
+    import time as _time
+
+    _time.sleep(1.0)
+    waited = False
+    exit_code = 0
+    if proc.poll() is None and args.rebuild_graph:
+        waited = True
+        # The graph leg reads embeddings.db, so it must not race the
+        # child: wait for it instead of leaving it in the background.
+        try:
+            proc.wait(timeout=_EMBED_WAIT_S)
+        except subprocess.TimeoutExpired:
+            pass
+    if proc.poll() is None:
+        print(f"Embeddings: {label} rebuild launched in background")
+    elif proc.returncode == 0:
+        print(f"Embeddings: {label} rebuild completed")
+        if not db_existed_at_start:
+            # The note_index write above was a no-op (no db yet); the
+            # child has now created it, so populate note_index before
+            # the graph leg reads it.
+            written = _write_note_index_to_db(
+                docs.db_rows, docs.current_stems, vault=vault_path
+            )
+            if written and full_state_snapshot is not None:
+                _reseed_index_state(vault_path, full_state_snapshot)
+    else:
+        exit_code = 1
+        verb = "failed" if waited else "FAILED to start"
+        print(
+            f"Embeddings: {label} rebuild {verb} "
+            f"(child exited {proc.returncode}). "
+            f"See {_embed_log_dir / 'parsidion-embed.log'}. "
+            f"Hint: uv tool install --editable '.[search]'",
+            file=sys.stderr,
+        )
+    try:
+        _embed_log.close()
+    except OSError:
+        pass
+    return exit_code, True
+
+
+def _maybe_spawn_parsight_index(vault_path: Path) -> None:
+    """parsight freshness trigger: when the optional parsight backend resolves,
+    kick a detached incremental `parsight index` so the code-memory graph
+    tracks the vault without blocking this run (see docs/PARSIGHT.md).
+    Independent of embeddings.enabled — parsight is its own index. Skipped
+    when the daemon's watcher already covers the vault: the watcher
+    re-indexes on the very note writes this run produced, so a manual job
+    would only queue behind it and contend for the index writer.
+    """
+    if not parsight_backend.resolve_parsight_backend(vault_path):
+        return
+    if parsight_backend.daemon_watches_vault(vault_path):
+        print("parsight: daemon watcher covers the vault — skipping background index")
+    elif parsight_backend.spawn_background_index(vault_path):
+        print("parsight: background index launched")
+
+
+def _rebuild_graph_leg(
+    args: argparse.Namespace,
+    vault_path: Path,
+    *,
+    embed_spawned_this_run: bool,
+    db_existed_at_start: bool,
+) -> int:
+    """Run the optional --rebuild-graph leg; return its exit code contribution.
+
+    ENH-010: graph rebuild is incremental by default. The CLI flag is a
+    tri-state (None = defer); an explicit --graph-incremental /
+    --no-graph-incremental wins, otherwise parsidion.summarizer.graph_incremental
+    decides (default True). build_graph.py falls back to a full rebuild
+    if the previous graph is missing/unreadable or was built under
+    different parameters, so defaulting to incremental is always safe.
+    """
+    if args.graph_incremental is not None:
+        incremental = args.graph_incremental
+    else:
+        incremental = bool(
+            get_config("summarizer", "graph_incremental", True, vault=vault_path)
+        )
+    if _rebuild_graph(
+        include_daily=args.graph_include_daily,
+        incremental=incremental,
+        vault_path=vault_path,
+    ):
+        return 0
+    if embed_spawned_this_run and not db_existed_at_start:
+        print(
+            "Graph: embeddings.db did not exist at the start of this run "
+            "and was (re)built by it, so the failure above may reflect an "
+            "unfinished or failed rebuild, not an empty vault. Re-run "
+            "update_index.py --rebuild-graph once the embeddings "
+            "rebuild has completed.",
+            file=sys.stderr,
+        )
+    return 1
+
+
 def main() -> None:
     """Entry point: rebuild the index, write CLAUDE.md, and generate MANIFEST.md files."""
     _hook_start = time.monotonic()
@@ -256,15 +532,7 @@ def main() -> None:
         sys.exit(2)
 
     _singleton_guard(vault_path)
-    # ENH-067: explicit --full/--incremental beats search.incremental_note_index.
-    if args.full:
-        incremental_index = False
-    elif args.incremental:
-        incremental_index = True
-    else:
-        incremental_index = bool(
-            get_config("search", "incremental_note_index", True, vault=vault_path)
-        )
+    incremental_index = _resolve_incremental(args, vault_path)
     db_existed_at_start = get_embeddings_db_path(vault=vault_path).exists()
     full_state_snapshot = (
         snapshot_index_state(vault_path)
@@ -272,227 +540,58 @@ def main() -> None:
         else None
     )
 
-    # Docs + note_index rows. Incremental mode with an existing DB renders
-    # the docs from the indexed rows (O(changed): no note parsing) and lets
-    # the apply step update note_index; every other case runs the parse-based
-    # generation (also the byte-equivalence seam's parse side).
     now_dt: datetime = datetime.now()
     now_str: str = now_dt.strftime("%Y-%m-%d %H:%M")
-    rows_read: list[NoteEntry] | None = None
-    notes: list[Path] = []
-    if incremental_index and db_existed_at_start:
-        notes = all_vault_notes_walk(vault=vault_path)
-        _incremental_note_index(vault_path, notes=notes)
-        rows_read = load_note_index_rows(vault_path)
-    if rows_read is not None:
-        claude_md, tags_md, folder_notes, tag_counter = render_docs_from_rows(
-            rows_read,
-            vault=vault_path,
-            total_notes=len(notes),
-            now=now_dt,
-        )
-        note_count = len(notes)
-        tag_count = len(tag_counter)
-        db_rows: list[NoteEntry] = []
-        current_stems: set[str] = set()
-    else:
-        (
-            claude_md,
-            note_count,
-            tag_count,
-            folder_notes,
-            db_rows,
-            tag_counter,
-        ) = build_index(vault=vault_path, now=now_dt)
-        tags_md = build_tags_md(tag_counter, now_str)
-        current_stems = {row.stem for row in db_rows}
-
-    index_path: Path = vault_path / "CLAUDE.md"
-    # QA-017: atomic write — CLAUDE.md is read by session_start_hook at every
-    # session start, so a half-written file injects truncated context into a
-    # live agent session. Same pattern vault_links/vault_doctor already use.
-    atomic_write_text(index_path, claude_md)
-
-    tags_path: Path = vault_path / "TAGS.md"
-    atomic_write_text(tags_path, tags_md)
-
-    manifest_paths: list[Path] = build_manifests(
-        folder_notes, vault=vault_path, now_str=now_str
+    docs = _render_docs(
+        vault_path,
+        incremental_index=incremental_index,
+        db_existed_at_start=db_existed_at_start,
+        now_dt=now_dt,
     )
-    manifest_count: int = len(manifest_paths)
-
-    # Commit CLAUDE.md + TAGS.md + all MANIFEST.md files together
-    commit_paths: list[Path] = [index_path, tags_path] + manifest_paths
-    git_commit_vault(
-        "chore(vault): rebuild index, tags, and manifests",
-        paths=commit_paths,
-        vault=vault_path,
-    )
+    manifest_count = _write_docs_and_commit(vault_path, docs, now_str)
 
     if not incremental_index:
         # Full mode: land the parse-built rows (the incremental branch already
         # updated note_index inside _incremental_note_index; when that ran
         # against a missing/broken DB the post-embeddings branch below or the
         # apply step's own fallback covers the write).
-        written = _write_note_index_to_db(db_rows, current_stems, vault=vault_path)
+        written = _write_note_index_to_db(
+            docs.db_rows, docs.current_stems, vault=vault_path
+        )
         if written and full_state_snapshot is not None:
             _reseed_index_state(vault_path, full_state_snapshot)
 
     print(
-        f"Updated CLAUDE.md: {note_count} notes indexed, {tag_count} tags; "
+        f"Updated CLAUDE.md: {docs.note_count} notes indexed, {docs.tag_count} tags; "
         f"TAGS.md written; {manifest_count} MANIFEST.md file(s) generated"
     )
-
-    # Surface frontmatter parse warnings (stderr is swallowed by hook callers)
-    # via the same hook_events.log read by `vault-stats --hooks N`.
-    parse_warnings = drain_parse_warnings()
-    event_extra: dict[str, object] = {
-        "notes_indexed": note_count,
-        "tags": tag_count,
-    }
-    if parse_warnings:
-        event_extra["parse_warnings"] = len(parse_warnings)
-        event_extra["parse_warning_samples"] = parse_warnings[:5]
-    write_hook_event(
-        hook="IndexRebuild",
-        project=vault_path.name,
-        duration_ms=(time.monotonic() - _hook_start) * 1000,
-        vault=vault_path,
-        **event_extra,
-    )
+    _log_index_event(vault_path, docs, _hook_start)
 
     # Update embeddings.db in the background when enabled.
-    # Incremental when the DB already exists; full rebuild when it does not.
-    # ARC-011: stderr is redirected to a log file so silent failures are
-    # visible.  Check ~/.claude/logs/parsidion-embed.log when embeddings
-    # seem stale.
-    #
-    # QA-009: a user without the `search` extra sees a cheerful "launched"
-    # banner while the child exits 1 with an ImportError in the log file and
-    # embeddings silently never build. After spawning, poll() briefly — if the
-    # child died within the grace window it almost certainly failed to import
-    # (a real embed run takes seconds), so report that explicitly and surface
-    # the log path instead of the false success banner.
-    # QA-021: close the parent's copy of `_embed_log` after spawn. The fd is
-    # intentionally inherited by the detached child, but the parent leaking
-    # its own handle is unnecessary.
     exit_code = 0
     embed_spawned_this_run = False
     static_only = os.environ.get("PARSIDION_STATIC_ONLY") == "1"
     if static_only:
         print("PARSIDION_STATIC_ONLY=1: skipping embeddings and parsight indexing")
     if not static_only and get_config("embeddings", "enabled", True, vault=vault_path):
-        db_path = get_embeddings_db_path(vault=vault_path)
-        build_script = Path(__file__).parent / "build_embeddings.py"
-        if build_script.exists():
-            cmd = ["uv", "run", "--no-project", str(build_script)]
-            # The child must target the resolved vault, not its own default.
-            cmd.extend(["--vault", str(vault_path)])
-            if db_path.exists():
-                cmd.append("--incremental")
-                label = "incremental"
-            else:
-                label = "full"
-            _embed_log_dir = Path.home() / ".claude" / "logs"
-            _embed_log_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-            _embed_log = open(  # noqa: SIM115
-                _embed_log_dir / "parsidion-embed.log",
-                "a",
-                encoding="utf-8",
-            )
-            embed_spawned_this_run = True
-            proc = subprocess.Popen(
-                cmd,
-                stdout=subprocess.DEVNULL,
-                stderr=_embed_log,
-                start_new_session=True,
-            )
-            # Give the child a short grace window. A successful embedding run
-            # takes seconds (loads a ~67 MB ONNX model); if it has already
-            # exited within 1 s, it almost certainly failed to import.
-            import time as _time
+        exit_code, embed_spawned_this_run = _run_embeddings_child(
+            args,
+            vault_path,
+            docs,
+            db_existed_at_start=db_existed_at_start,
+            full_state_snapshot=full_state_snapshot,
+        )
 
-            _time.sleep(1.0)
-            waited = False
-            if proc.poll() is None and args.rebuild_graph:
-                waited = True
-                # The graph leg reads embeddings.db, so it must not race the
-                # child: wait for it instead of leaving it in the background.
-                try:
-                    proc.wait(timeout=_EMBED_WAIT_S)
-                except subprocess.TimeoutExpired:
-                    pass
-            if proc.poll() is None:
-                print(f"Embeddings: {label} rebuild launched in background")
-            elif proc.returncode == 0:
-                print(f"Embeddings: {label} rebuild completed")
-                if not db_existed_at_start:
-                    # The note_index write above was a no-op (no db yet); the
-                    # child has now created it, so populate note_index before
-                    # the graph leg reads it.
-                    written = _write_note_index_to_db(
-                        db_rows, current_stems, vault=vault_path
-                    )
-                    if written and full_state_snapshot is not None:
-                        _reseed_index_state(vault_path, full_state_snapshot)
-            else:
-                exit_code = 1
-                verb = "failed" if waited else "FAILED to start"
-                print(
-                    f"Embeddings: {label} rebuild {verb} "
-                    f"(child exited {proc.returncode}). "
-                    f"See {_embed_log_dir / 'parsidion-embed.log'}. "
-                    f"Hint: uv tool install --editable '.[search]'",
-                    file=sys.stderr,
-                )
-            try:
-                _embed_log.close()
-            except OSError:
-                pass
-
-    # parsight freshness trigger: when the optional parsight backend resolves,
-    # kick a detached incremental `parsight index` so the code-memory graph
-    # tracks the vault without blocking this run (see docs/PARSIGHT.md).
-    # Independent of embeddings.enabled — parsight is its own index. Skipped
-    # when the daemon's watcher already covers the vault: the watcher
-    # re-indexes on the very note writes this run produced, so a manual job
-    # would only queue behind it and contend for the index writer.
-    if not static_only and parsight_backend.resolve_parsight_backend(vault_path):
-        if parsight_backend.daemon_watches_vault(vault_path):
-            print(
-                "parsight: daemon watcher covers the vault — skipping background index"
-            )
-        elif parsight_backend.spawn_background_index(vault_path):
-            print("parsight: background index launched")
+    if not static_only:
+        _maybe_spawn_parsight_index(vault_path)
 
     if args.rebuild_graph:
-        # ENH-010: graph rebuild is incremental by default. The CLI flag is a
-        # tri-state (None = defer); an explicit --graph-incremental /
-        # --no-graph-incremental wins, otherwise parsidion.summarizer.graph_incremental
-        # decides (default True). build_graph.py falls back to a full rebuild
-        # if the previous graph is missing/unreadable or was built under
-        # different parameters, so defaulting to incremental is always safe.
-        if args.graph_incremental is not None:
-            incremental = args.graph_incremental
-        else:
-            incremental = bool(
-                get_config("summarizer", "graph_incremental", True, vault=vault_path)
-            )
-        if not _rebuild_graph(
-            include_daily=args.graph_include_daily,
-            incremental=incremental,
-            vault_path=vault_path,
-        ):
-            exit_code = 1
-            if embed_spawned_this_run and not db_existed_at_start:
-                print(
-                    "Graph: embeddings.db did not exist at the start of this run "
-                    "and was (re)built by it, so the failure above may reflect an "
-                    "unfinished or failed rebuild, not an empty vault. Re-run "
-                    "update_index.py --rebuild-graph once the embeddings "
-                    "rebuild has completed.",
-                    file=sys.stderr,
-                )
+        exit_code |= _rebuild_graph_leg(
+            args,
+            vault_path,
+            embed_spawned_this_run=embed_spawned_this_run,
+            db_existed_at_start=db_existed_at_start,
+        )
 
     if exit_code:
         sys.exit(exit_code)
