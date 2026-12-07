@@ -141,7 +141,7 @@ def _decay_off(monkeypatch: pytest.MonkeyPatch) -> None:
     real_get_config = cli_embeddings.get_config
 
     def _fake_get_config(
-        section: str, key: str, default: object = None, vault: object = None
+        section: str, key: str, default: object = None, vault: Path | None = None
     ) -> object:
         if (section, key) == ("embeddings", "decay_enabled"):
             return False
