@@ -161,9 +161,9 @@ def _extract_vault_dirs() -> list[str]:
             file=sys.stderr,
         )
 
-    # Regex fallback: parse vault_path.py source (the canonical definition
-    # lives there now, not in vault_common.py).
-    source_path = scripts_dir / "vault_path.py"
+    # Regex fallback: parse the canonical vault_path.py source under the
+    # parsidion package (ARC-201 moved it there from the scripts root).
+    source_path = scripts_dir / "parsidion" / "core" / "vault_path.py"
     try:
         text = source_path.read_text(encoding="utf-8")
     except OSError as e:

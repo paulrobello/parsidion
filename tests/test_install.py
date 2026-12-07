@@ -2243,3 +2243,22 @@ class TestInstallUninstallRoundTrip:
         # What we DO assert: no parsidion hook commands survive uninstall.
         # (the assertion above already covers that).
         # The sidecar's presence is documented and intentional, not a leak.
+
+
+class TestExtractVaultDirsFallback:
+    """ARC-201 moved vault_path.py under parsidion/core/; the installer's
+    regex fallback must read the canonical location."""
+
+    def test_regex_fallback_parses_canonical_module(self, monkeypatch, capsys) -> None:
+        healthy = installer_paths._extract_vault_dirs()
+        assert healthy, "direct import path must resolve VAULT_DIRS"
+        monkeypatch.setitem(sys.modules, "parsidion.core.vault_path", None)
+        assert installer_paths._extract_vault_dirs() == healthy
+        err = capsys.readouterr().err
+        assert "falling back to regex parse" in err, (
+            "fallback must run the regex branch"
+        )
+        assert "could not read" not in err, (
+            "regex fallback must read the canonical parsidion/core/vault_path.py, "
+            "not the pre-ARC-201 scripts-root path"
+        )
