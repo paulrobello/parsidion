@@ -497,6 +497,11 @@ def _run_claude_prompt(
     # ~12 KB of transcript is not visible via ``ps auxww``. ``claude -p``
     # with no prompt positional reads from stdin.
     cmd = ["claude", "-p"]
+    # SEC-303: the prompt AI is a pure text transform over untrusted transcript
+    # text, so built-in tools are always off. Without this, a run whose scratch
+    # config dir is unavailable inherits ~/.claude permissions. ``--tools ""``
+    # (verified in claude --help) disables every built-in tool.
+    cmd.extend(["--tools", ""])
     if model:
         cmd.extend(["--model", model])
     cmd.append("--no-session-persistence")
