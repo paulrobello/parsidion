@@ -69,7 +69,6 @@ from parsidion.core.vault_index import (
 from parsidion.core.vault_path import (
     VaultConfigError,
     get_embeddings_db_path,
-    resolve_vault,
     resolve_vault_for_write,
 )
 
@@ -82,17 +81,8 @@ from parsidion.core.vault_path import (
 # ---------------------------------------------------------------------------
 
 
-def pid_file(vault: Path | None = None) -> Path:
-    """Return the PID file path resolved against *vault* (or the default).
-
-    ARC-003: *vault* is threaded explicitly from ``main()``. When omitted,
-    falls back to :func:`resolve_vault` so legacy callers (e.g. tests that
-    relied on the previous ``parsidion.core.vault_path.VAULT_ROOT`` mutation) still get a
-    usable path.
-    """
-    if vault is None:
-        # Last-resort fallback for any caller that didn't thread the path.
-        return resolve_vault() / "index.pid"
+def pid_file(vault: Path) -> Path:
+    """Return the PID file path inside *vault* (threaded from ``main()``)."""
     return vault / "index.pid"
 
 

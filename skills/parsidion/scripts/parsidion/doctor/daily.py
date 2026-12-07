@@ -39,7 +39,7 @@ def run_migrate_daily_notes(
             ``$USER`` environment variable when empty.
     """
     if not username:
-        username = vault_fs.get_vault_username()
+        username = vault_fs.get_vault_username(vault_root)
 
     daily_root = vault_root / "Daily"
     if not daily_root.exists():
@@ -144,6 +144,7 @@ def run_migrate_daily_notes(
     vault_fs.git_commit_vault(
         f"refactor(vault): migrate {len(moved)} daily note(s) to DD-{username}.md format",
         paths=all_changed,
+        vault=vault_root,
     )
     print(f"\nMigrated {len(moved)} note(s). Running update_index.py…")
     update_index_script = SCRIPTS_DIR / "update_index.py"

@@ -9,13 +9,14 @@ single-table views.
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
 
 from parsidion.core import vault_metrics
 
 from parsidion.cli.stats._common import _get_console
 
 
-def run_dashboard(conn: sqlite3.Connection) -> None:
+def run_dashboard(conn: sqlite3.Connection, vault: Path | None = None) -> None:
     """Print a full-page analytics dashboard combining all views.
 
     Shows: vault overview, folder distribution, note growth (8 weeks),
@@ -23,6 +24,7 @@ def run_dashboard(conn: sqlite3.Connection) -> None:
 
     Args:
         conn: Open DB connection.
+        vault: Vault whose hook log feeds the latency table.
     """
     from rich.columns import Columns  # noqa: PLC0415
     from rich.panel import Panel  # noqa: PLC0415
@@ -141,7 +143,7 @@ def run_dashboard(conn: sqlite3.Connection) -> None:
             summarize_hook_latency,
         )
 
-        hooks_data = vault_metrics.collect_hooks(500, None)
+        hooks_data = vault_metrics.collect_hooks(500, vault)
         aggregate = summarize_hook_latency(hooks_data.get("events", []), window_days=7)
         if aggregate:
             console.print(_render_latency_table(aggregate))

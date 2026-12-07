@@ -58,6 +58,6 @@ def vault_context(
         return "No relevant vault notes found."
 
     if verbose:
-        return vault_index.build_context_block(notes)
+        return vault_index.build_context_block(notes, vault=vault_root)
 
     return vault_index.build_compact_index(notes, vault=vault_root)

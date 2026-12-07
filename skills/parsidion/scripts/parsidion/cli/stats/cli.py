@@ -281,7 +281,7 @@ _MODES: dict[str, _ModeEntry] = {
         run_no_db_summary,
     ),
     "dashboard": (
-        lambda conn, args, vault: run_dashboard(conn),  # type: ignore[arg-type]
+        lambda conn, args, vault: run_dashboard(conn, vault),  # type: ignore[arg-type]
         True,
         run_no_db_summary,
     ),

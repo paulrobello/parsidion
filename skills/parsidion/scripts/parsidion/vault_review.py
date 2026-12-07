@@ -33,14 +33,9 @@ from parsidion.core.otlp_metrics import emit_usage_metric
 from parsidion.core.vault_path import resolve_vault, active_vault_scope
 
 
-def _pending_path() -> Path:
-    """Return the pending-summaries path for the active vault.
-
-    ARC-001: resolves through ``resolve_vault()`` at call time so the entry
-    point's ``active_vault_scope`` (or the CLAUDE_VAULT env pin) governs the
-    answer, instead of reading the deprecated mutable global.
-    """
-    return vault_path.resolve_vault() / "pending_summaries.jsonl"
+def _pending_path(vault: Path | None = None) -> Path:
+    """Return the pending-summaries path inside *vault*."""
+    return (vault or vault_path.resolve_vault()) / "pending_summaries.jsonl"
 
 
 _EXCERPT_LINES: int = 20
@@ -51,13 +46,13 @@ _EXCERPT_LINES: int = 20
 # ---------------------------------------------------------------------------
 
 
-def _read_entries() -> list[dict]:
+def _read_entries(vault_path: Path | None = None) -> list[dict]:
     """Read all entries from pending_summaries.jsonl.
 
     Returns:
         List of parsed JSON objects; empty list if file is absent.
     """
-    pp = _pending_path()
+    pp = _pending_path(vault_path)
     if not pp.exists():
         return []
     entries: list[dict] = []
@@ -92,7 +87,7 @@ def _write_entries(entries: list[dict], vault_path: Path | None = None) -> None:
         entries: List of JSON-serialisable dicts to persist.
         vault_path: Path to the vault root.
     """
-    pp = _pending_path()
+    pp = _pending_path(vault_path)
     pp.parent.mkdir(parents=True, exist_ok=True)
     tmp = pp.with_suffix(".jsonl.tmp")
     # Open the real queue (creating if needed) and lock it exclusively
@@ -162,7 +157,7 @@ def _mutate_entries(
         The queue as written (fresh parse), or a best-effort re-read if
         the inode never stabilised.
     """
-    pp = _pending_path()
+    pp = _pending_path(vault_path)
     pp.parent.mkdir(parents=True, exist_ok=True)
     tmp = pp.with_suffix(".jsonl.tmp")
     for _attempt in range(5):
@@ -194,7 +189,7 @@ def _mutate_entries(
                 return updated
             finally:
                 vault_fs.funlock(fh)
-    return _read_entries()
+    return _read_entries(vault_path)
 
 
 def _fmt_timestamp(ts: str) -> str:
@@ -356,9 +351,9 @@ def _read_transcript_excerpt(
 # ---------------------------------------------------------------------------
 
 
-def _cmd_list() -> None:
+def _cmd_list(vault_path: Path | None = None) -> None:
     """Print pending sessions to stdout without launching the TUI."""
-    entries = _read_entries()
+    entries = _read_entries(vault_path)
     if not entries:
         print("No pending sessions.")
         return
@@ -380,7 +375,7 @@ def _cmd_clear(vault_path: Path | None = None) -> None:
     Args:
         vault_path: Path to the vault root.
     """
-    entries = _read_entries()
+    entries = _read_entries(vault_path)
     if not entries:
         print("Queue is already empty.")
         return
@@ -535,7 +530,7 @@ def _run_tui(stdscr, vault_path: Path | None = None) -> None:
 
     from parsidion.vault_tui import run_list_view
 
-    entries = _read_entries()
+    entries = _read_entries(vault_path)
     if not entries:
         stdscr.clear()
         stdscr.addstr(1, 2, "No pending sessions in queue.")
@@ -673,7 +668,7 @@ def main() -> None:
     with active_vault_scope(vault_path):
         try:
             if args.list:
-                _cmd_list()
+                _cmd_list(vault_path)
                 return
 
             if args.clear:
@@ -684,7 +679,7 @@ def main() -> None:
             vault_fs.migrate_pending_paths(dry_run=False, vault=vault_path)
 
             # Check for pending sessions before attempting curses
-            entries = _read_entries()
+            entries = _read_entries(vault_path)
             if not entries:
                 print("No pending sessions.")
                 return
@@ -699,7 +694,7 @@ def main() -> None:
                     "Warning: terminal does not support curses, falling back to --list mode.",
                     file=sys.stderr,
                 )
-                _cmd_list()
+                _cmd_list(vault_path)
 
         except KeyboardInterrupt:
             print("\nInterrupted.", file=sys.stderr)

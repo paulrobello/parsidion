@@ -55,6 +55,7 @@ def _collect_notes(
         project=project,
         folder=folder,
         tag=tag,
+        vault=vault_path,
     )
     if db_results is not None:
         return sorted(db_results)

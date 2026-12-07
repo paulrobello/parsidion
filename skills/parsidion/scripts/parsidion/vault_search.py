@@ -154,7 +154,7 @@ def search_with_meta(
         by score descending); ``backend`` names the serving path; and
         ``score_kind`` discriminates cosine vs RRF.
     """
-    selected = (backend or "").strip().lower() or _configured_search_backend()
+    selected = (backend or "").strip().lower() or _configured_search_backend(vault)
     selected = _normalize_backend(selected)
     if selected not in _VALID_BACKENDS:
         selected = "auto"
@@ -484,7 +484,7 @@ def main() -> None:
     envelope: SearchResultEnvelope | None = None
     if has_query:
         selected_backend = _normalize_backend(
-            args.backend or _configured_search_backend()
+            args.backend or _configured_search_backend(vault_path)
         )
         parsight_may_serve = selected_backend in (
             "auto",

@@ -674,7 +674,9 @@ def build_session_context(
                 all_notes, max_chars=max_body_chars, vault=vault_path, snapshot=snapshot
             )
         else:
-            context_body = build_context_block(all_notes, max_chars=max_body_chars)
+            context_body = build_context_block(
+                all_notes, max_chars=max_body_chars, vault=vault_path
+            )
 
     if not context_body:
         context = _assemble_context(

@@ -11,6 +11,7 @@ routing layer decoupled), the fastembed model lock, and
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 
 from parsidion.core.vault_config import get_config
 
@@ -37,9 +38,9 @@ def _normalize_backend(value: str) -> str:
     return _LEGACY_BACKEND_ALIASES.get(value, value)
 
 
-def _configured_search_backend() -> str:
-    """Return the validated ``search.backend`` config value (default: auto)."""
-    value = get_config("search", "backend", "auto")
+def _configured_search_backend(vault: Path | None = None) -> str:
+    """Return the validated ``search.backend`` value from *vault*'s config."""
+    value = get_config("search", "backend", "auto", vault=vault)
     normalized = str(value).strip().lower() if value is not None else "auto"
     normalized = _normalize_backend(normalized)
     return normalized if normalized in _VALID_BACKENDS else "auto"

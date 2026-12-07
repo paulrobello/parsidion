@@ -579,7 +579,9 @@ def read_note_summary(path: Path, max_lines: int = 5) -> str:
     return result
 
 
-def build_context_block(notes: list[Path], max_chars: int = 4000) -> str:
+def build_context_block(
+    notes: list[Path], max_chars: int = 4000, vault: Path | None = None
+) -> str:
     """Build a context string from a list of notes, respecting *max_chars* budget.
 
     Each note is formatted as::
@@ -587,12 +589,13 @@ def build_context_block(notes: list[Path], max_chars: int = 4000) -> str:
         ### Note Title (folder/filename)
         [summary lines]
 
-    Stops adding notes when approaching *max_chars*.
+    Stops adding notes when approaching *max_chars*. *vault* is the root the
+    ``folder/filename`` labels are relative to (defaults to ``resolve_vault()``).
     """
     parts: list[str] = []
     char_count = 0
 
-    vault_root = resolve_vault()
+    vault_root = vault or resolve_vault()
     for note_path in notes:
         # Determine the relative folder/filename label
         try:

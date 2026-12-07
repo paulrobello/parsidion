@@ -176,7 +176,9 @@ def test_service_active_gate(
     # no-op on the shim's re-export, which let the backend guard read the real
     # machine config instead of the parametrized value.
     monkeypatch.setattr(cli_embeddings, "get_config", fake_get)
-    monkeypatch.setattr(cli_embeddings, "_configured_search_backend", lambda: backend)
+    monkeypatch.setattr(
+        cli_embeddings, "_configured_search_backend", lambda vault=None: backend
+    )
 
     assert vault_search._embeddings_service_active() is expected
 
@@ -210,7 +212,7 @@ def test_service_gate_honours_backend_override(
 
     monkeypatch.setattr(cli_embeddings, "get_config", fake_get)
     monkeypatch.setattr(
-        cli_embeddings, "_configured_search_backend", lambda: "parsight"
+        cli_embeddings, "_configured_search_backend", lambda vault=None: "parsight"
     )
 
     assert cli_embeddings._embeddings_service_active(override) is expected
@@ -607,7 +609,9 @@ def test_cold_load_event_on_service_miss(
     events: list[str] = []
 
     monkeypatch.setattr(
-        cli_embeddings, "_embeddings_service_active", lambda backend=None: True
+        cli_embeddings,
+        "_embeddings_service_active",
+        lambda backend=None, vault=None: True,
     )
     monkeypatch.setattr(cli_embeddings, "_spawn_service", lambda v, m: None)
     monkeypatch.setattr(
@@ -641,7 +645,9 @@ def test_warm_socket_skips_spawn(
     spawns: list[int] = []
 
     monkeypatch.setattr(
-        cli_embeddings, "_embeddings_service_active", lambda backend=None: True
+        cli_embeddings,
+        "_embeddings_service_active",
+        lambda backend=None, vault=None: True,
     )
     monkeypatch.setattr(
         cli_embeddings, "_service_embed", lambda q, m, v, timeout=5.0: [0.5]

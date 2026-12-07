@@ -148,7 +148,9 @@ _last_cold_load_event = 0.0
 _PKG_DIR = Path(__file__).resolve().parent.parent.parent
 
 
-def _embeddings_service_active(backend: str | None = None) -> bool:
+def _embeddings_service_active(
+    backend: str | None = None, vault: Path | None = None
+) -> bool:
     """True only when the persistent embedding service should be used.
 
     Two hard guards: ``embeddings.service_enabled`` (default true since
@@ -160,9 +162,9 @@ def _embeddings_service_active(backend: str | None = None) -> bool:
     CLI-forced ``embeddings`` run means parsight is NOT serving this call,
     so the guard honours the override.
     """
-    if get_config("embeddings", "service_enabled", True) is not True:
+    if get_config("embeddings", "service_enabled", True, vault=vault) is not True:
         return False
-    effective = backend if backend is not None else _configured_search_backend()
+    effective = backend if backend is not None else _configured_search_backend(vault)
     if effective == "parsight":
         return False
     return True
@@ -288,7 +290,7 @@ def _embed_query(
     ``_embeddings_service_active``).
     """
     resolved = vault or resolve_vault()
-    if _embeddings_service_active(backend):
+    if _embeddings_service_active(backend, resolved):
         # Socket first: with the service default-on (ENH-020) a warm daemon
         # is the common case, and spawning before the check would launch a
         # throwaway duplicate daemon (PID-guarded, it exits — but every
