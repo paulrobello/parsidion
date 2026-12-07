@@ -80,8 +80,9 @@ uv run --no-project ~/.claude/skills/parsidion/scripts/update_index.py
 # search.incremental_note_index: false in config.yaml makes full the default. Fallback triggers
 # (missing or corrupt state, schema marker mismatch, EXCLUDE_DIRS change) self-heal via a full rebuild, logged as
 # IndexFallback in hook_events.log.
-# The DB update re-parses only changed notes (the vault walk and the reverse-link re-inversion still scale with vault size), but CLAUDE.md/TAGS.md/MANIFEST.md generation still reads every note:
-# end-to-end measured ~2x faster (2.9s vs 5.9s) on a 16.5k-note vault. Making doc generation O(changed) is the ENH-067 follow-up.
+# The DB update re-parses only changed notes (the vault walk and the reverse-link
+# re-inversion still scale with vault size); CLAUDE.md/TAGS.md/MANIFEST.md are rendered from
+# note_index rows (ENH-067 follow-up, 76e2004): measured 5.49s -> 1.43s on a 16.5k-note vault.
 # Untouched notes keep their stored is_stale value until a full rebuild or a neighbor edit (known divergence from --full).
 uv run --no-project ~/.claude/skills/parsidion/scripts/update_index.py --full
 
@@ -179,6 +180,7 @@ vault-conflicts --json             # emit JSON report to stdout and exit
 vault-conflicts --no-ai            # clustering only, skip the AI backend (dry run)
 vault-conflicts --threshold 0.75   # cosine threshold for candidate pairs (default 0.75)
 vault-conflicts --top 50           # limit to top N candidate pairs
+vault-conflicts --execute          # apply keep-A/keep-B resolutions via supersession (default: preview only)
 
 # Vault doctor — individual fix modes
 uv run --no-project ~/.claude/skills/parsidion/scripts/vault_doctor.py --fix-tags           # detect duplicate tags (dry-run)
@@ -417,6 +419,16 @@ A failed gitleaks/detect-private-key hook is a hard block — never bypass it. I
 | `make stop-visualizer` | kills port 3999 | Stop dev server |
 | `make visualizer-setup` | `cd visualizer && bun install` | Install visualizer dependencies |
 | `make bench-hooks` | `uv run --no-project tools/bench/bench_session_start.py` | ENH-023: SessionStart latency bench + budget gate at N=500/5000 (on-demand, NOT in checkall — machine-dependent budgets; pass extra args via `BENCH_ARGS="--sizes 500 --reps 3"`) |
+| `make grind-start` | `bash ~/Repos/par-grind/grind.sh "$(CURDIR)"` | Operator-only: run the grind loop in the foreground; backend from `GRIND_BACKEND` or `.grind.local.json` |
+| `make grind-start-anthropic` | `GRIND_BACKEND=anthropic` grind loop | Operator-only: Anthropic backend (foreground) |
+| `make grind-start-zai` | `GRIND_BACKEND=zai` grind loop | Operator-only: z.ai backend (foreground; needs `ZAI_API_KEY`) |
+| `make grind-start-grok` | `GRIND_BACKEND=grok` grind loop | Operator-only: Grok backend (foreground; needs grok CLI login) |
+| `make grind-start-codex` | `GRIND_BACKEND=codex` grind loop | Operator-only: Codex backend (foreground; needs codex CLI login) |
+| `make grind-start-omp` | `GRIND_BACKEND=omp` grind loop | Operator-only: OMP backend (foreground; `GRIND_MODEL` required, e.g. `GRIND_MODEL=glm-5.3`) |
+| `make grind-stop` | `touch .exit-grind` | Operator-only: ask a running grind loop to stop after the current iteration |
+| `make grind-clean-logs` | removes old `.grind-logs/2*/` run dirs | Operator-only: keep the newest 2 grind run dirs (`latest` symlink and `run.jsonl` kept) |
+
+The `grind-*` targets are operator-only: they drive the headless `/work-loop` grind and are not part of the dev workflow.
 
 ## Architecture
 
@@ -450,7 +462,7 @@ The system has twelve components:
 
 9. **`vault_merge.py`** — AI-assisted note merging tool (`vault-merge` global command). Detects near-duplicate notes, merges their content via the configured prompt AI backend, and updates all bidirectional backlinks.
 
-10. **`vault_conflicts.py`** — Contradiction detector (`vault-conflicts` global command, companion to `vault-merge`). Where `vault-merge` collapses near-duplicate notes saying the *same* thing, `vault-conflicts` surfaces semantically-similar pairs saying *opposite* things. Default behavior: scan the vault (embedding-similarity candidate clustering) then drop into an interactive TUI for review. Flags: `--threshold` (cosine cutoff), `--top` (max pairs), `--vault`/`-V`, `--scan-only` (write `conflicts/report.json` and exit, no TUI), `--json` (print report and exit), `--no-ai` (cluster only, skip the AI backend — dry run). Read-only: it detects and reports; it does not mutate notes. <!-- doc-path: example -->
+10. **`vault_conflicts.py`** — Contradiction detector (`vault-conflicts` global command, companion to `vault-merge`). Where `vault-merge` collapses near-duplicate notes saying the *same* thing, `vault-conflicts` surfaces semantically-similar pairs saying *opposite* things. Default behavior: scan the vault (embedding-similarity candidate clustering) then drop into an interactive TUI for review. Flags: `--threshold` (cosine cutoff), `--top` (max pairs), `--vault`/`-V`, `--scan-only` (write `conflicts/report.json` and exit, no TUI), `--json` (print report and exit), `--no-ai` (cluster only, skip the AI backend — dry run), `--execute` (apply keep-A/keep-B resolutions through the supersession contract; without it, resolutions are previewed only). Detection is read-only; only `--execute` changes notes. <!-- doc-path: example -->
 
 11. **`vault_new.py`** — Note scaffolding CLI (`vault-new` global command). Creates a new Markdown note in the folder matching its `--type` (e.g. `pattern` → `Patterns/`), generates the required YAML frontmatter, and optionally opens the note in `$EDITOR` (`--open`). Flags: `--type`, `--title`, `--project`, `--tags`, `--open`, `--dry-run`, `--vault`/`-V`.
 
