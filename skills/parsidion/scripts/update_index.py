@@ -238,6 +238,7 @@ def _reseed_index_state(vault: Path, snapshot: list[tuple[str, float, str]]) -> 
 
 
 _EMBED_WAIT_S = 300  # bound on waiting for the embeddings child before --rebuild-graph
+_EMBED_SPAWN_GRACE_S = 1.0  # max wait to detect a child that dies at import time
 
 
 class _RenderedDocs(NamedTuple):
@@ -411,12 +412,14 @@ def _run_embeddings_child(
         stderr=_embed_log,
         start_new_session=True,
     )
-    # Give the child a short grace window. A successful embedding run
-    # takes seconds (loads a ~67 MB ONNX model); if it has already
-    # exited within 1 s, it almost certainly failed to import.
-    import time as _time
-
-    _time.sleep(1.0)
+    # Bounded grace window. A successful embedding run takes seconds
+    # (loads a ~67 MB ONNX model); a child that exits within the window
+    # almost certainly failed to import. wait() returns the moment the
+    # child exits, so a fast failure costs its own runtime, not the cap.
+    try:
+        proc.wait(timeout=_EMBED_SPAWN_GRACE_S)
+    except subprocess.TimeoutExpired:
+        pass
     waited = False
     exit_code = 0
     if proc.poll() is None and args.rebuild_graph:

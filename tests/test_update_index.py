@@ -166,6 +166,10 @@ class TestStaticOnlySuppressesModelWork:
             def poll() -> None:
                 return None  # pretend the child launched and is running
 
+            @staticmethod
+            def wait(timeout: float | None = None) -> int:
+                raise TimeoutError  # still running when the grace window ends
+
         def fake_popen(*args: object, **kwargs: object) -> _Proc:
             calls["popen"] = calls.get("popen", 0) + 1
             cmd = args[0] if args else kwargs.get("args")
@@ -176,7 +180,7 @@ class TestStaticOnlySuppressesModelWork:
         monkeypatch.setattr(
             update_index,
             "subprocess",
-            SimpleNamespace(Popen=fake_popen, DEVNULL=-3),
+            SimpleNamespace(Popen=fake_popen, DEVNULL=-3, TimeoutExpired=TimeoutError),
         )
 
         import parsidion.core.parsight_backend as parsight_backend
@@ -295,6 +299,10 @@ class TestEmbedChildVaultAndExitCodes:
             def poll() -> int:
                 return child_rc
 
+            @staticmethod
+            def wait(timeout: float | None = None) -> int:
+                return child_rc
+
         def fake_popen(*args: object, **kwargs: object) -> _Proc:
             cmds.append([str(a) for a in args[0]])  # type: ignore[index]
             return _Proc()
@@ -302,7 +310,7 @@ class TestEmbedChildVaultAndExitCodes:
         monkeypatch.setattr(
             update_index,
             "subprocess",
-            SimpleNamespace(Popen=fake_popen, DEVNULL=-3),
+            SimpleNamespace(Popen=fake_popen, DEVNULL=-3, TimeoutExpired=TimeoutError),
         )
         import parsidion.core.parsight_backend as pb
 
@@ -396,6 +404,75 @@ def test_late_embed_failure_says_failed_not_failed_to_start(
         update_index.main()
     err = capsys.readouterr().err
     assert "rebuild failed" in err and "FAILED to start" not in err
+
+
+def test_fast_failing_embed_child_returns_promptly_and_reports_failed_to_start(
+    tmp_vault: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ENH-071: a real child that exits 1 at once must not cost the 1 s grace."""
+    import subprocess
+    import sys
+    import time
+
+    h = TestEmbedChildVaultAndExitCodes()
+    h._run_main(tmp_vault, monkeypatch, child_rc=1, graph_ok=True, extra_args=[])
+    real_popen = subprocess.Popen
+
+    def fast_fail_popen(*args: object, **kwargs: object) -> subprocess.Popen[bytes]:
+        return real_popen(
+            [sys.executable, "-c", "import sys; sys.exit(1)"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+    monkeypatch.setattr(
+        update_index,
+        "subprocess",
+        SimpleNamespace(
+            Popen=fast_fail_popen,
+            DEVNULL=subprocess.DEVNULL,
+            TimeoutExpired=subprocess.TimeoutExpired,
+        ),
+    )
+    start = time.monotonic()
+    with pytest.raises(SystemExit) as exc:
+        update_index.main()
+    elapsed = time.monotonic() - start
+    assert exc.value.code != 0
+    assert "FAILED to start" in capsys.readouterr().err
+    assert elapsed < 0.3, f"fast-failing child took {elapsed:.3f}s"
+
+
+def test_embed_spawn_wait_uses_bounded_grace_and_reports_background(
+    tmp_vault: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ENH-071: a child still running after the grace window is 'launched in background'."""
+    h = TestEmbedChildVaultAndExitCodes()
+    h._run_main(tmp_vault, monkeypatch, child_rc=0, graph_ok=True, extra_args=[])
+    timeouts: list[float | None] = []
+
+    class _Running:
+        returncode = None
+
+        @staticmethod
+        def poll() -> None:
+            return None
+
+        @staticmethod
+        def wait(timeout: float | None = None) -> int:
+            timeouts.append(timeout)
+            raise TimeoutError
+
+    monkeypatch.setattr(
+        update_index,
+        "subprocess",
+        SimpleNamespace(
+            Popen=lambda *a, **k: _Running(), DEVNULL=-3, TimeoutExpired=TimeoutError
+        ),
+    )
+    update_index.main()
+    assert timeouts == [update_index._EMBED_SPAWN_GRACE_S]
+    assert "launched in background" in capsys.readouterr().out
 
 
 class TestMissingDbGraphLeg:
