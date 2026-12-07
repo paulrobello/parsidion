@@ -154,6 +154,7 @@ build:
 clean:
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	find . -type f -name '*.pyc' -delete 2>/dev/null || true
+	find skills/parsidion/scripts -mindepth 1 -maxdepth 1 -type d -empty -delete 2>/dev/null || true
 
 # Install skill to ~/.claude (shortcut for uv run install.py --force --yes)
 install:
