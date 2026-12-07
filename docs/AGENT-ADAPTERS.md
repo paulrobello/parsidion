@@ -151,7 +151,7 @@ register(
 
 Runtimes whose install needs more than the generic hook registration keep a small,
 named branch — pi's extension copy in the `connect`/`disconnect` dispatch, antigravity's named-hooks
-merge/remove pair in `installer/hooks.py` — the rule of thumb is: if only one runtime needs
+merge/remove pair in `installer/hooks/runtime.py` — the rule of thumb is: if only one runtime needs
 a behaviour, it does **not** become a descriptor field.
 
 ## External adapters
@@ -206,7 +206,7 @@ fails the gate.
   `parsidion.core.vault_path` the same way).
   This is safe because the `parsidion.*` modules it pulls in are stdlib-only at import time.
 - **Generic core.** `_merge_runtime_hooks(adapter, …)` and `remove_runtime_hooks(adapter, …)` in
-  `installer/hooks.py` are the shared read-modify-write path for codex (both directions) and
+  `installer/hooks/runtime.py` are the shared read-modify-write path for codex (both directions) and
   claude's remove (`remove_installed_hooks`); any future runtime with a flat `hooks`-section config
   joins the same path. Antigravity keeps a dedicated named-hooks merge/remove pair
   (`merge_antigravity_hooks` / `remove_antigravity_hooks`) over the `parsidion` key in

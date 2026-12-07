@@ -1,4 +1,4 @@
-"""Unit tests for installer/hooks.py merge + remove logic (QA-015).
+"""Unit tests for installer/hooks/ package merge + remove logic (QA-015).
 
 The settings.json merge/removal machinery is the installer's highest-risk
 module. Coverage here is unit-scoped and complementary to test_install.py's

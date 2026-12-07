@@ -25,7 +25,7 @@ gate tests the boundary itself, against a disposable fixture vault.
     `vault_doctor`, `vault_health`. These shell out with `uv run --no-project <script>`.
   - Visualizer, in `visualizer/lib/scriptResolver.ts`: `findParsidionScript(name)` for
     `vault_search.py`, `vault_stats.py` and `summarize_sessions.py`.
-  - Hook registrations: the commands and timeouts that `installer/hooks.py:merge_hooks` writes
+  - Hook registrations: the commands and timeouts that `installer/hooks/runtime.py:merge_hooks` writes
     to `settings.json`.
   - PEP 723 entry scripts under `skills/parsidion/scripts/`, plus the `parsidion/*.py` CLIs.
 - Constraint: smoke runs must never touch `~/ParsidionVault`. Until ARC-303 lands, a rejected

@@ -222,7 +222,7 @@ class AgentAdapter:
 
     # --- ARC-105 deprecated compat shims (remove after one release) ---
     # The ENH-006 fields moved to InstallerSpec; these read-only properties
-    # keep flat ``adapter.<field>`` access working (installer/hooks.py,
+    # keep flat ``adapter.<field>`` access working (installer/hooks/,
     # installer/skill.py, external adapters) during the migration window.
 
     @property

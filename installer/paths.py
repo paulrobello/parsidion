@@ -51,7 +51,7 @@ AGENT_INSTRUCTIONS_SRC: Path = (
 # Hook script filenames installed inside the skill.
 # ARC-004: the per-runtime event->script maps live in ``agent_adapter``
 # (the canonical registry) and are re-exported here for back-compat with
-# installer/hooks.py and install.py. The Claude map is exposed as
+# installer/hooks/ and install.py. The Claude map is exposed as
 # ``_HOOK_SCRIPTS`` (its installer-side historical name); the canonical
 # name ``_CLAUDE_HOOK_SCRIPTS`` is also available on ``agent_adapter``.
 # ``tests/test_agent_adapter.py::TestHookScriptMapsSingleSource`` asserts
