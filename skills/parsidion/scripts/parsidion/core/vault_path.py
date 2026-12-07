@@ -62,7 +62,7 @@ __all__: list[str] = [
 # These are no longer patched by the installer (ARC-001 fix).  All code should call
 # resolve_vault() or resolve_templates_dir() instead of using these directly.
 # Kept as module-level constants for backward compatibility with external callers
-# (e.g. parsidion-mcp, tests) that read parsidion.vault_common.VAULT_ROOT.
+# (e.g. parsidion-mcp, tests) that read VAULT_ROOT.
 DEFAULT_VAULT_NAME = "ParsidionVault"
 LEGACY_DEFAULT_VAULT_NAME = "ClaudeVault"
 
@@ -725,8 +725,7 @@ def active_vault_scope(vault: Path | str) -> Generator[Path]:
     """Scope argument-less ``resolve_vault()`` calls to *vault* (ARC-001).
 
     CLI entry points resolve ``--vault`` once and enter this scope instead of
-    mutating ``parsidion.vault_common.VAULT_ROOT`` (the ARC-003-deprecated mechanism
-    that ``resolve_vault()`` branch 4 reads only to warn about). Inside the
+    mutating the module-level ``VAULT_ROOT``. Inside the
     scope, argument-less ``resolve_vault()`` calls deep in helper code return
     the scoped vault; an explicit argument still wins, and a nested scope
     restores the outer value on exit.
@@ -943,37 +942,7 @@ def _resolve_vault_cached(
         except VaultConfigError:
             _record_resolution_warning(env_vault, "CLAUDE_VAULT", "the default vault")
 
-    # 4. Default vault
-    # ARC-003: this branch is DEPRECATED. The previous production caller
-    # (``update_index.py``) now threads ``args.vault`` as the ``explicit``
-    # argument to :func:`resolve_vault`, so it no longer mutates
-    # ``parsidion.vault_common.VAULT_ROOT`` and no longer relies on this branch.
-    # The check remains to support any external caller that still mutates
-    # ``parsidion.vault_common.VAULT_ROOT`` at runtime; mutations now emit a
-    # ``DeprecationWarning`` so the next removal is signposted. Do not write
-    # new code that depends on this — pass the vault path explicitly via
-    # ``resolve_vault(explicit=...)`` instead.
-    #
-    # ARC-009 (still applies): Tests should NOT rely on this branch.  Use the
-    # ``tmp_vault`` fixture in tests/conftest.py instead, which sets
-    # CLAUDE_VAULT (branch 3 above) — the public override path.
-    vc = sys.modules.get("vault_common")
-    if vc is not None:
-        vc_root = getattr(vc, "VAULT_ROOT", VAULT_ROOT)
-        if Path(vc_root) != VAULT_ROOT:
-            import warnings
-
-            warnings.warn(
-                "parsidion.vault_common.VAULT_ROOT was mutated at runtime; "
-                "resolve_vault() branch 4 is deprecated. Pass the vault "
-                "path explicitly via resolve_vault(explicit=...) instead. "
-                "See ARC-003.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            return Path(vc_root)
-
-    # 4b. Configured default: the vaults.yaml top-level ``default:`` key
+    # 4. Configured default: the vaults.yaml top-level ``default:`` key
     # (ARC-019). Resolved through the same SEC-P001 allowlist as any other
     # reference; an unset or unresolvable value falls through to the
     # filesystem default below.

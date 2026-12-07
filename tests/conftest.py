@@ -5,10 +5,9 @@ ARC-009: Centralised vault-isolation fixture.
 The ``tmp_vault`` fixture redirects ``resolve_vault()`` to a temporary
 directory via the ``CLAUDE_VAULT`` environment variable — the same public
 override path used by production callers.  This replaces the earlier pattern
-of ``monkeypatch.setattr(vault_common, "VAULT_ROOT", tmp_path)`` which
-relied on a ``sys.modules`` inspection branch inside
-``_resolve_vault_cached`` (see vault_path.py for why that branch must stay
-for runtime callers like ``update_index.py``).
+of ``monkeypatch.setattr(vault_common, "VAULT_ROOT", tmp_path)``, which
+relied on a ``sys.modules`` inspection branch of ``_resolve_vault_cached``
+(removed with the vault_common shim in ARC-306).
 
 Usage in a test module::
 

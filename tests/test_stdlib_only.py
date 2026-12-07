@@ -93,10 +93,7 @@ _ENFORCEMENT_SCOPE = [
     "parsidion.core.parsight_backend",
     # parsidion/ stdlib libraries (ARC-201: shipped in the wheel namespace;
     # the root names remain by-path entry scripts, held to the same
-    # contract, and are not part of the wheel. The parsidion.vault_common /
-    # ai_backend / parsight_backend / vault_health / transcript_reader
-    # re-export shims were retired with a raising ImportError in ARC-200
-    # step 2 — the core twins carry the stdlib-only contract now.)
+    # contract, and are not part of the wheel.)
     "parsidion.vault_tui",
     # hooks + shared adapter registry
     "session_start_hook",

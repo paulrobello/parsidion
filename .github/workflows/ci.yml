@@ -154,10 +154,8 @@ jobs:
         run: |
           uv venv --python 3.13 --seed /tmp/wheeltest
           /tmp/wheeltest/bin/pip install --quiet --force-reinstall dist/*.whl anyio
-          # ARC-200 step 2: the retired shims ship as raising stubs — the
-          # shared smoke (scripts/check_wheel_imports.py, piped through stdin
-          # from the repo root) imports every shipped module and asserts each
-          # stub raises a deprecation ImportError naming its replacement.
+          # The shared smoke (scripts/check_wheel_imports.py, piped through
+          # stdin from the repo root) imports every shipped module.
           /tmp/wheeltest/bin/python - < scripts/check_wheel_imports.py
           rm -rf /tmp/wheeltest
 
