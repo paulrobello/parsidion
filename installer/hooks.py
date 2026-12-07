@@ -945,20 +945,22 @@ def merge_hooks(
                 else _find_hook_handler(event_hooks, command)
             )
             if existing_handler is not None and existing_entry is not None:
-                needs_update = any(
-                    existing_handler.get(k) != v for k, v in desired_options.items()
-                )
                 # Claude Code reads ``timeout`` in seconds; older installs
-                # registered milliseconds (10000, 60000). Migrate any managed
-                # handler still holding a millisecond-scale value.
+                # registered milliseconds (10000, 60000). A managed handler
+                # still holding a millisecond-scale value is migrated, unless
+                # the event already declares its own desired timeout.
+                target_options = dict(desired_options)
                 legacy_timeout = existing_handler.get("timeout")
-                migrate_timeout = (
-                    "timeout" not in desired_options
+                if (
+                    "timeout" not in target_options
                     and isinstance(legacy_timeout, int)
                     and not isinstance(legacy_timeout, bool)
                     and legacy_timeout >= _LEGACY_MS_TIMEOUT_THRESHOLD
+                ):
+                    target_options["timeout"] = max(1, legacy_timeout // 1000)
+                needs_update = any(
+                    existing_handler.get(k) != v for k, v in target_options.items()
                 )
-                needs_update = needs_update or migrate_timeout
                 # The matcher is entry-level (PreToolUse carries "Read|Edit");
                 # a pre-existing entry registered before matchers existed is
                 # raised to its event's desired matcher on reinstall.
@@ -973,9 +975,9 @@ def merge_hooks(
                     )
                     skipped.append(event)
                     continue
+                options_text = ", ".join(f"{k}={v}" for k, v in target_options.items())
                 _step(
-                    f"Update hook {bold(event)} options: "
-                    f"{dim(', '.join(f'{k}={v}' for k, v in {**desired_options, **({'timeout': max(1, legacy_timeout // 1000)} if migrate_timeout else {})}.items()))}"
+                    f"Update hook {bold(event)} options: {dim(options_text)}"
                     + (
                         f", matcher={desired_matcher}"
                         if existing_entry.get("matcher") != desired_matcher
@@ -984,9 +986,7 @@ def merge_hooks(
                     dry_run=dry_run,
                 )
                 if not dry_run:
-                    existing_handler.update(desired_options)
-                    if migrate_timeout:
-                        existing_handler["timeout"] = max(1, legacy_timeout // 1000)
+                    existing_handler.update(target_options)
                     existing_entry["matcher"] = desired_matcher
                 added.append(event)
                 continue
