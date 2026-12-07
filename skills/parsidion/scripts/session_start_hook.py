@@ -734,12 +734,53 @@ def _restore_snapshot_block(vault: Path) -> str | None:
     )
 
 
-def main() -> None:
-    """Entry point: read session JSON from stdin, output context JSON to stdout."""
-    if os.environ.get("PARSIDION_INTERNAL"):
-        sys.stdout.write("{}")
-        return
+def _fallback_cwd() -> str:
+    """Return a real working directory when the SessionStart payload has none.
 
+    Card 01a1e7c2 (incident 01a1e7e9d8d): a worktree deleted mid-start leaves
+    the process inside a vanished directory, where Path.cwd() raises
+    FileNotFoundError, and so would every later no-arg
+    resolve_vault()/load_config() call inside the pipeline (vault_path falls
+    back to Path.cwd() when no cwd is passed). Move to the stable home dir
+    once, up front, so the reported cwd AND the process cwd are both real
+    again and the hook keeps its never-crash-the-session-start contract (no
+    traceback, no hook-error log). If even home is gone, the residual OSError
+    falls to the caller's broad handler, which still emits valid hook JSON.
+    """
+    try:
+        return str(Path.cwd())
+    except OSError:
+        os.chdir(Path.home())
+        return str(Path.home())
+
+
+def _event_extra(
+    snapshot_restored: bool, resolution_warnings: list[str]
+) -> dict[str, object]:
+    """Additive hook_events.log fields for this SessionStart run.
+
+    PRF-101: record how the semantic leg was served (or that it timed out) so
+    degradation shows up in vault-stats --hooks. ``stages_ms`` (ENH-023) is
+    additive; readers that don't know the key ignore it, and it is omitted
+    entirely when no stage ran.
+    """
+    extra: dict[str, object] = {}
+    if snapshot_restored:
+        extra["snapshot_restored"] = True
+    if _SEMANTIC_SOURCE:
+        extra["semantic"] = _SEMANTIC_SOURCE
+    stages = stage_timings_ms()
+    if stages:
+        extra["stages_ms"] = stages
+    if _AI_BUDGET_CLAMPED:
+        extra["ai_budget_clamped"] = True
+    if resolution_warnings:
+        extra["resolution_warnings"] = resolution_warnings
+    return extra
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    """Build the SessionStart hook CLI parser."""
     parser = argparse.ArgumentParser(
         description="Claude Code SessionStart hook — loads relevant vault context.",
     )
@@ -781,7 +822,16 @@ def main() -> None:
             "config.yaml enables it."
         ),
     )
-    args = parser.parse_args()
+    return parser
+
+
+def main() -> None:
+    """Entry point: read session JSON from stdin, output context JSON to stdout."""
+    if os.environ.get("PARSIDION_INTERNAL"):
+        sys.stdout.write("{}")
+        return
+
+    args = _build_parser().parse_args()
 
     try:
         raw_stdin = sys.stdin.read()
@@ -797,22 +847,7 @@ def main() -> None:
         # post-compaction invocation restores the pre-compact snapshot.
         source: str = str(input_data.get("source", "") or "")
 
-        if not cwd:
-            # Card 01a1e7c2 (incident 01a1e7e9d8d): a worktree deleted
-            # mid-start leaves the process inside a vanished directory, where
-            # Path.cwd() raises FileNotFoundError — and so would every later
-            # no-arg resolve_vault()/load_config() call inside the pipeline
-            # (vault_path falls back to Path.cwd() when no cwd is passed).
-            # Move to the stable home dir once, up front, so the reported cwd
-            # AND the process cwd are both real again and the hook keeps its
-            # never-crash-the-session-start contract (no traceback, no
-            # hook-error log). If even home is gone, the residual OSError
-            # falls to the broad handler, which still emits valid hook JSON.
-            try:
-                cwd = str(Path.cwd())
-            except OSError:
-                os.chdir(Path.home())
-                cwd = str(Path.home())
+        cwd = cwd or _fallback_cwd()
 
         # Resolve vault path from cwd (supports multi-vault)
         vault_path: Path = resolve_vault(cwd=cwd)
@@ -881,18 +916,7 @@ def main() -> None:
         # (or that it timed out) so degradation shows up in vault-stats --hooks.
         # stages_ms (ENH-023) is additive — readers that don't know the key
         # ignore it; omitted entirely when no stage ran.
-        event_extra: dict[str, object] = {}
-        if snapshot_restored:
-            event_extra["snapshot_restored"] = True
-        if _SEMANTIC_SOURCE:
-            event_extra["semantic"] = _SEMANTIC_SOURCE
-        stages = stage_timings_ms()
-        if stages:
-            event_extra["stages_ms"] = stages
-        if _AI_BUDGET_CLAMPED:
-            event_extra["ai_budget_clamped"] = True
-        if resolution_warnings:
-            event_extra["resolution_warnings"] = resolution_warnings
+        event_extra = _event_extra(snapshot_restored, resolution_warnings)
         write_hook_event(
             hook="SessionStart",
             project=project_name,
