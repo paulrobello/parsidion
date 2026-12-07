@@ -99,7 +99,7 @@ ignore = [
 # exemption lives here instead of on each line. (The ARC-005/ARC-006
 # compatibility-shim exemptions died with the shims in ARC-200 step 2.)
 "skills/parsidion/scripts/vault_doctor.py" = ["F401", "E402"]
-"skills/parsidion/scripts/update_index.py" = ["F401", "E402"]
+"skills/parsidion/scripts/update_index.py" = ["E402"]
 "skills/parsidion/scripts/parsidion/vault_merge.py" = ["F401"]
 "skills/parsidion/scripts/parsidion/vault_stats.py" = ["F401"]
 "skills/parsidion/scripts/summarize_sessions.py" = ["F401", "E402"]

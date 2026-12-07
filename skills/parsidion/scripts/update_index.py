@@ -1,18 +1,11 @@
 #!/usr/bin/env python3
 """Rebuild the resolved vault's CLAUDE.md index file.
 
-Thin re-export shim over the ``parsidion.cli.index`` package (ARC-005). The bulk of
-the original 1,080-line God module — shared tuning constants, NamedTuple
-record types, per-note parsing, two-pass index assembly, Markdown
-rendering for TAGS.md and per-folder MANIFEST.md files, SQLite
-``note_index`` upsert, and the post-index ``build_graph.py`` invocation —
-has moved into focused submodules under ``parsidion.cli.index``; the public +
-private surface the original exposed remains importable from
-``update_index`` so every ``import update_index`` consumer, the test
-suite's attribute access (``update_index.build_index``,
-``update_index._extract_summary``, ``update_index._singleton_guard``,
-``update_index.pid_file``, ``update_index.SUMMARY_MAX_CHARS``, …), and
-the ``uv run update_index.py`` entry point keep working byte-for-byte.
+Entry point over the ``parsidion.cli.index`` package (ARC-005). Parsing,
+index assembly, Markdown rendering, SQLite ``note_index`` upsert and the
+``build_graph.py`` invocation live in focused submodules there. This module
+keeps ``main`` and imports only the names ``main`` (or tests that patch
+``update_index.<name>``) use; import everything else from its owning module.
 
 What stays here and why:
     ``pid_file``, ``_write_pid``, ``_release_pid``, ``_singleton_guard``,
@@ -35,45 +28,41 @@ MANIFEST.md files (detailed note listings in table format).
 Uses only Python stdlib.
 """
 
-import argparse  # re-exported (update_index.argparse) for backwards compat
 import atexit
-import json  # re-exported (update_index.json) for backwards compat
 import os
-import re  # re-exported (update_index.re) for backwards compat
 import sqlite3
-import subprocess  # re-exported (update_index.subprocess) for backwards compat
+import subprocess  # tests patch ``update_index.subprocess`` (Popen) around main()
 import sys
 import time
-from collections import (
-    Counter,
-)  # re-exported (update_index.Counter) for backwards compat
-from datetime import datetime, timedelta  # re-exported for backwards compat
+from datetime import datetime
 from pathlib import Path
-from typing import (
-    NamedTuple,
-)  # re-exported (update_index.NamedTuple) for backwards compat
 
-from parsidion.core.vault_index import (
-    all_vault_notes_walk,  # re-exported for backwards compat
-    extract_title,  # re-exported (update_index.extract_title)
-    get_body,  # re-exported for backwards compat
-    parse_frontmatter,  # re-exported for backwards compat
+import parsidion.core.parsight_backend as parsight_backend
+from parsidion.cli.index.build import build_index
+from parsidion.cli.index.cli import _parse_args
+from parsidion.cli.index.graph import _rebuild_graph
+from parsidion.cli.index.models import NoteEntry, NoteRecord
+from parsidion.cli.index.render import build_manifests, build_tags_md
+from parsidion.core.note_docs import (
+    load_note_index_rows,
+    render_docs_from_rows,
 )
-from parsidion.core.vault_fs import (
-    ensure_vault_dirs,  # re-exported for backwards compat
-    git_commit_vault,
-)
-from parsidion.core.vault_config import get_config
 from parsidion.core.note_index import (
+    _write_note_index_to_db,
     apply_incremental_update,
     parse_note_record,
     rebuild_note_index_rows,
     seed_index_state,
     snapshot_index_state,
 )
-from parsidion.core.vault_hooks import (
-    is_process_running,
-    write_hook_event,
+from parsidion.core.otlp_metrics import emit_usage_metric
+from parsidion.core.vault_config import get_config
+from parsidion.core.vault_fs import atomic_write_text, git_commit_vault
+from parsidion.core.vault_hooks import is_process_running, write_hook_event
+from parsidion.core.vault_index import (
+    all_vault_notes_walk,
+    drain_parse_warnings,
+    parse_frontmatter,  # ``tests`` patch ``update_index.parse_frontmatter``
 )
 from parsidion.core.vault_path import (
     VaultConfigError,
@@ -81,57 +70,6 @@ from parsidion.core.vault_path import (
     resolve_vault,
     resolve_vault_for_write,
 )
-from parsidion.core.vault_index import (
-    drain_parse_warnings,
-    record_parse_warning,
-)  # re-exports
-from parsidion.core.vault_fs import (
-    atomic_write_text,
-)  # re-exported (update_index.atomic_write_text)
-from parsidion.core.note_docs import (
-    load_note_index_rows,
-    render_docs_from_rows,
-)
-
-from parsidion.core.otlp_metrics import emit_usage_metric
-
-import parsidion.core.parsight_backend as parsight_backend  # re-exported (update_index.parsight_backend) for backwards compat
-
-# ---------------------------------------------------------------------------
-# Re-exports from parsidion.cli.index.* — every symbol the original update_index.py
-# exposed remains importable from ``update_index``. Function objects are
-# immutable so ``from parsidion.cli.index.X import f`` + ``update_index.f(...)`` is a
-# stable binding for external callers and the test suite.
-# ---------------------------------------------------------------------------
-from parsidion.cli.index._common import (  # re-exports
-    FOLDER_ORDER,
-    RECENT_DAYS,
-    RECENT_MAX,
-    STALE_DAYS,
-    SUMMARY_MAX_CHARS,
-)
-from parsidion.core.note_index import _write_note_index_to_db  # re-export
-from parsidion.cli.index.graph import (  # re-exports
-    _find_build_graph_script,
-    _rebuild_graph,
-)
-from parsidion.cli.index.models import NoteEntry, NoteRecord  # re-exports
-from parsidion.cli.index.parse import (  # re-exports
-    _WIKILINK_RE,
-    _extract_summary,
-    _extract_title,
-    _extract_wikilink_stems,
-    _folder_name,
-    _wikilink,
-)
-from parsidion.cli.index.build import (  # re-exports
-    _build_note_db_rows,
-    _compute_incoming_link_counts,
-    _compute_incoming_link_stems,
-    build_index,
-)
-from parsidion.cli.index.render import build_manifests, build_tags_md  # re-exports
-from parsidion.cli.index.cli import _parse_args  # re-export
 
 
 # ---------------------------------------------------------------------------
