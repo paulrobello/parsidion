@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Unmocked runtime-path smoke gate (`ENH-069`)** — `make smoke` (in `make checkall-ci` and a new CI `smoke` job) runs the real external entry points against a disposable vault under a temp `HOME`: the script paths parsidion-mcp and the visualizer hard-code, the MCP `vault_health`/`vault_doctor`/`rebuild_index` tools, the visualizer `/api/search` and `/api/health` routes, and the installer's hook registrations (timeouts must be seconds, 1..600, and hook scripts must exist). It fails on f9e8987, where ARC-301 and QA-301 were both live defects that mocked unit tests missed. `make test` now ignores `tests/smoke`.
+
 ## [0.36.0] - 2026-12-07
 
 Security and data-integrity remediation of the 2026-12-06 audit (33 issues):

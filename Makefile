@@ -1,4 +1,4 @@
-.PHONY: build test test-graph test-search lint fmt fmt-check typecheck checkall checkall-ci checkall-mcp wheel-install pi-extension-check clean install graph graph-with-daily visualizer stop-visualizer build-visualizer visualizer-setup visualizer-check parity-fixtures parity-fixtures-check docs-api bench-hooks grind-start grind-start-anthropic grind-start-zai grind-start-grok grind-start-codex grind-start-omp grind-stop grind-clean-logs
+.PHONY: build test test-graph test-search smoke lint fmt fmt-check typecheck checkall checkall-ci checkall-mcp wheel-install pi-extension-check clean install graph graph-with-daily visualizer stop-visualizer build-visualizer visualizer-setup visualizer-check parity-fixtures parity-fixtures-check docs-api bench-hooks grind-start grind-start-anthropic grind-start-zai grind-start-grok grind-start-codex grind-start-omp grind-stop grind-clean-logs
 
 # Format code with ruff
 fmt:
@@ -24,7 +24,7 @@ typecheck:
 # That failure class needs a low-load host or an isolated rerun of the
 # failing test; everything else in the leg is load-tolerant.
 test:
-	uv run pytest tests/
+	uv run pytest tests/ --ignore=tests/smoke
 
 # Run build_graph.py's parsight body-link enrichment tests (numpy-gated,
 # skipped under `test`/`checkall`'s numpy-free default suite)
@@ -116,7 +116,17 @@ checkall: fmt-check lint typecheck test test-graph test-search visualizer-check 
 # ARC-206: docs/api is an uncommitted artifact, so API generation is a build
 # check rather than a snapshot drift check.
 # checkall stays the fast inner loop; the heavier parity checks live here.
-checkall-ci: checkall parity-fixtures-check wheel-install pi-extension-check docs-api
+checkall-ci: checkall parity-fixtures-check wheel-install pi-extension-check docs-api smoke
+
+# ENH-069: unmocked runtime-path smoke. Spawns the real entry points (scripts
+# the MCP server and visualizer hard-code, MCP ops tools, the installer's hook
+# registrations, visualizer search/health routes) against a disposable vault
+# under a temp HOME, so a moved script path or a wrong timeout unit fails here
+# instead of in production. Not in `checkall`: it spawns uv many times.
+# PARSIDION_SMOKE=1 un-skips tests/smoke and the visualizer leg.
+smoke:
+	PARSIDION_SMOKE=1 uv run pytest tests/smoke -q --no-cov
+	cd visualizer && PARSIDION_SMOKE=1 bun test app/api/__smoke__
 
 # Mirror of CI's wheel-install job (ARC-003): build the wheel, install it
 # plus anyio into a throwaway seeded venv, and import every shipped module
