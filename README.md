@@ -494,7 +494,7 @@ Codex mode uses the Codex CLI and its normal authentication path. Parsidion does
 
 Parsidion supports multiple isolated vaults per machine — separate work from personal notes, give each codebase its own knowledge base, or share a team vault while keeping a private one. Every vault-aware tool (`vault-search`, `vault-stats`, `vault-doctor`, `build_embeddings.py`, etc.) accepts a `--vault PATH_OR_NAME` flag; lifecycle hooks take no `--vault` flag and instead resolve their vault from the session's project directory. A `vaults.yaml` registry maps friendly names to paths.
 
-The full setup walkthrough (`--create-vaults-config`), the vault-aware tool and hook tables, and the four-step default vault resolution order have moved to a dedicated guide:
+The full setup walkthrough (`--create-vaults-config`), the vault-aware tool and hook tables, and the five-step default vault resolution order have moved to a dedicated guide:
 
 ➜ **[docs/MULTI_VAULT.md](docs/MULTI_VAULT.md)**
 
@@ -647,10 +647,10 @@ For the per-tool flag reference and the install/uninstall commands, see [docs/US
 
 ### Will this use extra API tokens?
 
-Parsidion is designed to minimize token usage. The lifecycle hooks (`SessionStart`, `SessionEnd`, `PreCompact`, `SubagentStop`) are **pure Python scripts** that run locally -- they read transcripts, parse frontmatter, and write files without calling any AI model. The only places that use API tokens are:
+Parsidion is designed to minimize token usage. The lifecycle hooks (`SessionStart`, `SessionEnd`, `PreCompact`, `SubagentStop`) are **pure Python scripts** by default -- they read transcripts, parse frontmatter, and write files locally. They call the configured prompt AI backend only when `session_start_hook.ai_model` / `--ai` (note selection) or `session_stop_hook.ai_model` (session classification) is set. The places that use API tokens are:
 
 - **Session summarizer** (`summarize_sessions.py`) -- runs via the configured prompt AI backend. It launches automatically when the SessionEnd hook's queue threshold is reached (`session_stop_hook.auto_summarize`), runs on demand, and runs nightly when `--schedule-summarizer` is scheduled. By default it uses the backend large model (`ai_models.<backend>.large`) to generate vault notes from queued transcripts. Long transcripts are pre-chunked and summarized by the backend small model (`ai_models.<backend>.small`) first to reduce cost.
-- **AI-powered note selection** (optional `--ai` flag on `SessionStart`) -- uses the configured prompt AI backend's small model to intelligently pick which vault notes to inject. Disabled by default.
+- **AI-powered note selection** (optional `--ai` flag on `SessionStart`) -- uses the configured prompt AI backend's small model to intelligently pick which vault notes to inject. Off unless enabled; the interactive installer offers it with a default of yes, and `--yes` installs leave it off unless `--enable-ai` is passed.
 - **Semantic dedup** during summarization -- uses local embeddings/search to compare candidate notes against existing vault content before writing.
 
 Everything else -- indexing, embedding, searching, hook execution, daily notes, git commits -- is local Python with zero API calls.
