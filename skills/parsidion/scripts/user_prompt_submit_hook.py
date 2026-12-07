@@ -46,7 +46,11 @@ from typing import Any
 
 from parsidion.core import parsight_backend
 from parsidion.core.rule_triggers import load_rule_notes, match_rules
-from parsidion.core.vault_hooks import get_project_name, write_hook_event
+from parsidion.core.vault_hooks import (
+    get_project_name,
+    swallow_debug,
+    write_hook_event,
+)
 from parsidion.core.vault_path import (
     drain_resolution_warnings,
     resolve_vault,
@@ -259,18 +263,12 @@ def _stage_deltas(ctx: _RecallContext) -> dict[str, float]:
 
 
 def _swallow_debug(ctx: _RecallContext, stage: str, exc: BaseException) -> None:
-    """Debug-gated swallow note on stderr (QA-009): stage + exception class.
-
-    Fail-open control flow is unchanged; this only surfaces a swallowed
-    stage failure when ``debug: true`` (which also sets ``PARSIDION_DEBUG``
-    so parsight_backend's internal swallows become visible too). Untrusted
-    note content never appears — the exception class name only.
-    """
-    if not ctx.settings.get("debug"):
-        return
-    print(
-        f"[user_prompt_submit_hook] {stage} failed: {type(exc).__name__}",
-        file=sys.stderr,
+    """Debug-gated swallow note (QA-009), enabled by the ``debug`` setting."""
+    swallow_debug(
+        "user_prompt_submit_hook",
+        stage,
+        exc,
+        enabled=bool(ctx.settings.get("debug")),
     )
 
 

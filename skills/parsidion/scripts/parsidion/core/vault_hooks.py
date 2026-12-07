@@ -36,6 +36,7 @@ __all__: list[str] = [
     "write_hook_event",
     # Persistent hook-error logging (QA-003)
     "log_hook_error",
+    "swallow_debug",
     # Transcript helpers
     "extract_text_from_content",
     "allowed_transcript_roots",
@@ -860,3 +861,23 @@ def detect_categories(texts: list[str]) -> dict[str, list[str]]:
                     break
 
     return found
+
+
+def swallow_debug(
+    prefix: str, stage: str, exc: BaseException, *, enabled: bool
+) -> None:
+    """Debug-gated note on stderr for a deliberately swallowed failure (QA-009).
+
+    Fail-open control flow is unchanged by the caller; this only surfaces an
+    unexpected swallowed-stage failure when *enabled*. Untrusted note content
+    never appears: only the exception class name is printed, not its message.
+
+    Args:
+        prefix: Component label, e.g. ``"pre_tool_use_hook"``.
+        stage: Name of the stage that failed.
+        exc: The swallowed exception.
+        enabled: Whether debug output is on for the caller.
+    """
+    if not enabled:
+        return
+    print(f"[{prefix}] {stage} failed: {type(exc).__name__}", file=sys.stderr)

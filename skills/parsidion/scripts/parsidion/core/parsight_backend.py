@@ -28,7 +28,7 @@ from typing import Any
 from . import vault_config, vault_fs
 from .subproc_util import run_with_pgkill
 from .vault_config import apply_decay_score, resolve_decay_params
-from .vault_hooks import write_hook_event
+from .vault_hooks import swallow_debug, write_hook_event
 from .vault_path import get_embeddings_db_path, is_path_inside_vault, resolve_vault
 from parsidion.note_schema import STATUS_SUPERSEDED
 
@@ -91,18 +91,15 @@ def _parsight_env() -> dict[str, str]:
 
 
 def _swallow_debug(stage: str, exc: BaseException) -> None:
-    """Debug-gated swallow note on stderr (QA-009): stage + exception class.
+    """Debug-gated swallow note (QA-009), enabled by ``PARSIDION_DEBUG=1``.
 
-    Fail-open control flow is unchanged; this only surfaces an unexpected
-    swallowed-stage failure when ``PARSIDION_DEBUG=1`` (the retrieval hooks
-    set it from their ``debug`` config key). Untrusted note content never
-    appears — the exception class name only.
+    The retrieval hooks set that variable from their ``debug`` config key.
     """
-    if os.environ.get("PARSIDION_DEBUG") != "1":
-        return
-    print(
-        f"parsight_backend {stage} swallowed: {type(exc).__name__}",
-        file=sys.stderr,
+    swallow_debug(
+        "parsight_backend",
+        stage,
+        exc,
+        enabled=os.environ.get("PARSIDION_DEBUG") == "1",
     )
 
 

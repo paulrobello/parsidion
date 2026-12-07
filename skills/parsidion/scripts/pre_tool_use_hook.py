@@ -54,7 +54,11 @@ from typing import Any
 
 from parsidion.core import parsight_backend
 from parsidion.core.rule_triggers import load_rule_notes, match_rules
-from parsidion.core.vault_hooks import get_project_name, write_hook_event
+from parsidion.core.vault_hooks import (
+    get_project_name,
+    swallow_debug,
+    write_hook_event,
+)
 from parsidion.core.vault_index import load_note_index_metadata
 from parsidion.core.vault_path import (
     is_path_inside_vault,
@@ -173,19 +177,8 @@ def _file_query(file_path: Path, project: str) -> str:
 
 
 def _swallow_debug(settings: dict[str, Any], stage: str, exc: BaseException) -> None:
-    """Debug-gated swallow note on stderr (QA-009): stage + exception class.
-
-    Fail-open control flow is unchanged; this only surfaces a swallowed
-    stage failure when ``debug: true`` (which also sets ``PARSIDION_DEBUG``
-    so parsight_backend's internal swallows become visible too). Untrusted
-    note content never appears — the exception class name only.
-    """
-    if not settings.get("debug"):
-        return
-    print(
-        f"[pre_tool_use_hook] {stage} failed: {type(exc).__name__}",
-        file=sys.stderr,
-    )
+    """Debug-gated swallow note (QA-009), enabled by the ``debug`` setting."""
+    swallow_debug("pre_tool_use_hook", stage, exc, enabled=bool(settings.get("debug")))
 
 
 def _load_settings(vault: Path) -> dict[str, Any]:
