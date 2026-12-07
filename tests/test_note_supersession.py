@@ -163,9 +163,9 @@ class TestIndexExclusion:
             "retired-note",
             superseded_by="live-note",
         )
-        from parsidion.core.vault_index import _find_notes_by_tag_walk
+        from parsidion.core.vault_index import _find_notes_by_field
 
-        tagged = _find_notes_by_tag_walk("vault", vault=tmp_vault)
+        tagged = _find_notes_by_field("tags", "vault", vault=tmp_vault)
         assert retired not in tagged
         assert tmp_vault / "Patterns" / "live-note.md" in tagged
 

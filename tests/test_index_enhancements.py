@@ -326,7 +326,6 @@ class TestNoteIndexDbFirst:
         "fn_name, walk_name, arg",
         [
             ("find_notes_by_project", "_find_notes_by_project_walk", "parsidion"),
-            ("find_notes_by_tag", "_find_notes_by_tag_walk", "python"),
             ("find_notes_by_type", "_find_notes_by_type_walk", "pattern"),
         ],
     )
@@ -489,7 +488,6 @@ class TestNoteIndexDbFirst:
             ("all_vault_notes_walk", ()),
             ("find_notes_by_type", ("pattern",)),
             ("find_notes_by_project", ("parsidion",)),
-            ("find_notes_by_tag", ("python",)),
         ],
     )
     def test_read_path_accepts_str_and_path_vault(

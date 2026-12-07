@@ -250,15 +250,15 @@ vault-search -f Debugging --as-of 2026-05-01
 ```python
 import os, sys
 sys.path.insert(0, os.path.expanduser('~/.claude/skills/parsidion/scripts'))
-from parsidion.core.vault_index import find_notes_by_tag, query_note_index
+from parsidion.core.vault_index import find_notes_by_type, query_note_index
 
 # DB-first: returns None if DB absent (signal to fall back to file walk)
 paths = query_note_index(tag="python", recent_days=7)
 if paths is None:
-    paths = find_notes_by_tag("python")  # file walk fallback
+    paths = find_notes_by_type("pattern")  # file walk fallback
 ```
 
-`sys.path.insert` does not expand `~` — `os.path.expanduser` (or a `Path.home()`-built string) is required. The three `find_notes_by_*` helpers in `parsidion.core.vault_index` (`find_notes_by_tag`, `find_notes_by_project`, `find_notes_by_type`) apply this DB-first-then-walk pattern automatically.
+`sys.path.insert` does not expand `~` — `os.path.expanduser` (or a `Path.home()`-built string) is required. The `find_notes_by_*` helpers in `parsidion.core.vault_index` (`find_notes_by_project`, `find_notes_by_type`) apply this DB-first-then-walk pattern automatically.
 
 ### Relationship to Embeddings
 

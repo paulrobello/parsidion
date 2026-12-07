@@ -53,7 +53,7 @@ Held by `AgentAdapter.install`; a standalone frozen dataclass so the installer h
 | | `event_scripts` | Ordered `event -> hook-script-filename` map (e.g. `SessionStart -> codex_session_start_hook.py`). |
 | | `entry_matcher` | the `matcher` for the hook entry (always `""` for codex/claude/antigravity). |
 | | `event_matchers` | Per-event `matcher` overrides when one event needs a tool filter others must not carry (codex `PreToolUse -> "apply_patch"`). Events absent from the map fall back to `entry_matcher`. |
-| | `entry_timeout` + `timeout_unit` | Numeric timeout and its unit — **`"s"` (codex/antigravity) or `"ms"` (claude)**. See [Timeout units](#timeout-units). |
+| | `entry_timeout` + `timeout_unit` | Numeric timeout and its unit — **`"s"` for every built-in runtime**; `"ms"` remains valid for an external runtime that needs it. See [Timeout units](#timeout-units). |
 | | `flat_entries` | When `true`, session-event hook entries are bare command objects (`{"type": "command", "command": ..., "timeout": ...}`) instead of the nested `{"matcher": ..., "hooks": [...]}` shape — antigravity's CLI parser rejects nested entries on session events and then refuses the whole `hooks.json` (live-verified against agy 1.5.14). Default `false`. |
 | | `config_validator` | Optional pure `(dict) -> dict | None` JSON-shape check on the loaded hook config (`None` = unsafe to edit). Reserved: no built-in sets it — the installer's `_read_runtime_hooks` validates inline. |
 | | `build_entry` | Optional `(event, command) -> dict` override for entries that need logic, not just data. Reserved: no built-in sets it — the installer's `_build_entry` builds every entry from `entry_matcher`/`event_matchers`/`entry_timeout`/`flat_entries`. |
@@ -61,12 +61,13 @@ Held by `AgentAdapter.install`; a standalone frozen dataclass so the installer h
 
 ### Deprecated flat read-properties
 
-The eleven `InstallerSpec` field names survive on `AgentAdapter` as **read-only properties** that
-delegate to `install` (returning each field's old default — `None`/`""`/`{}`/`0`/`"s"`/`false` — when
-`install` is `None`). This is a one-release compat shim so `adapter.event_scripts`,
-`adapter.instructions_filename`, … keep reading correctly at unchanged call sites; setting any of
-them raises `AttributeError`. New code should read `adapter.install.<field>` (and construct via
-`install=InstallerSpec(...)`).
+Six `InstallerSpec` field names (`display_name`, `runtime_env_value`, `hooks_config_filename`,
+`event_scripts`, `entry_matcher`, `flat_entries`) survive on `AgentAdapter` as **read-only
+properties** that delegate to `install` (returning each field's old default when `install` is
+`None`); setting any of them raises `AttributeError`. The other five (`entry_timeout`,
+`timeout_unit`, `instructions_filename`, `config_validator`, `build_entry`) were removed once only
+tests read them, so read them as `adapter.install.<field>`. New code should read
+`adapter.install.<field>` throughout (and construct via `install=InstallerSpec(...)`).
 
 ### Migration for external adapter authors
 
@@ -174,8 +175,8 @@ Never raises — a broken external adapter cannot break the registry or the hook
 
 ## Timeout units
 
-The `timeout_unit` field exists because the runtimes disagree: Codex's `hooks.json` `timeout` is in
-**seconds** (`Duration::from_secs` in codex-rs), while Claude's `settings.json` uses **milliseconds**. Stating the unit in the descriptor makes it explicit and
+The `timeout_unit` field records the unit explicitly: Codex's `hooks.json` `timeout` is in
+**seconds** (`Duration::from_secs` in codex-rs), and so is Claude Code's `settings.json` (the docs say "Seconds before canceling"; parsidion registered milliseconds before QA-301 and migrates those on reinstall). Stating the unit in the descriptor keeps it explicit and
 checkable instead of an undocumented literal (audit item ARC-048a identified an undocumented legacy timeout scale).
 
 ## Stdlib-only rule

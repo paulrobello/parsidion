@@ -98,7 +98,6 @@ __all__: list[str] = [
     "slugify",
     # Note search
     "find_notes_by_project",
-    "find_notes_by_tag",
     "find_notes_by_type",
     "find_recent_notes",
     "all_vault_notes",
@@ -124,7 +123,6 @@ __all__: list[str] = [
     # Private helpers re-exported because tests reach into them via the
     # vault_index shim (e.g. ``parsidion.vault_index._walk_vault_notes(tmp_vault)``).
     "_find_notes_by_project_walk",
-    "_find_notes_by_tag_walk",
     "_find_notes_by_type_walk",
     "_find_recent_notes_walk",
     "_walk_vault_notes",
@@ -247,17 +245,6 @@ def _find_notes_by_project_walk(
     """Walk fallback for :func:`find_notes_by_project`."""
     return _find_notes_by_field(
         "project", project, vault=vault, include_superseded=include_superseded
-    )
-
-
-def _find_notes_by_tag_walk(
-    tag: str,
-    vault: str | Path | None = None,
-    include_superseded: bool = False,
-) -> list[Path]:
-    """Walk fallback for :func:`find_notes_by_tag`."""
-    return _find_notes_by_field(
-        "tags", tag, vault=vault, include_superseded=include_superseded
     )
 
 
@@ -438,30 +425,6 @@ def find_notes_by_project(
             return result
     return _find_notes_by_project_walk(
         project, vault=vault, include_superseded=include_superseded
-    )
-
-
-def find_notes_by_tag(
-    tag: str,
-    vault: str | Path | None = None,
-    include_superseded: bool = False,
-) -> list[Path]:
-    """Find all notes containing the given tag in their ``tags`` list.
-
-    DB-first with walk fallback; see :func:`find_notes_by_project`.
-    Superseded notes are excluded unless *include_superseded*.
-    """
-    if _note_index_enabled(vault):
-        result = query_note_index(
-            tag=tag,
-            vault=vault,
-            limit=_FIND_ALL_LIMIT,
-            include_superseded=include_superseded,
-        )
-        if result is not None:
-            return result
-    return _find_notes_by_tag_walk(
-        tag, vault=vault, include_superseded=include_superseded
     )
 
 

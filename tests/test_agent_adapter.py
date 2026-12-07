@@ -268,9 +268,12 @@ class TestRegistryCompleteness:
         codex = agent_adapter.get("codex")
         antigravity = agent_adapter.get("antigravity")
         claude = agent_adapter.get("claude")
-        assert codex is not None and codex.timeout_unit == "s"
-        assert antigravity is not None and antigravity.timeout_unit == "s"
-        assert claude is not None and claude.timeout_unit == "s"
+        assert codex is not None and codex.install is not None
+        assert antigravity is not None and antigravity.install is not None
+        assert claude is not None and claude.install is not None
+        assert codex.install.timeout_unit == "s"
+        assert antigravity.install.timeout_unit == "s"
+        assert claude.install.timeout_unit == "s"
 
 
 class TestExternalLoading:
@@ -651,10 +654,7 @@ class TestInstallerSpecSplit:
         assert codex.hooks_config_filename == codex.install.hooks_config_filename
         assert codex.event_scripts is codex.install.event_scripts
         assert codex.entry_matcher == codex.install.entry_matcher
-        assert codex.entry_timeout == codex.install.entry_timeout
-        assert codex.timeout_unit == codex.install.timeout_unit
         assert codex.flat_entries == codex.install.flat_entries
-        assert codex.instructions_filename == codex.install.instructions_filename
         antigravity = agent_adapter.get("antigravity")
         assert antigravity is not None and antigravity.install is not None
         assert antigravity.flat_entries is antigravity.install.flat_entries
@@ -668,18 +668,12 @@ class TestInstallerSpecSplit:
         assert pi.event_scripts == {}
         assert list(pi.event_scripts) == []
         assert pi.entry_matcher == ""
-        assert pi.entry_timeout == 0
-        assert pi.timeout_unit == "s"
         assert pi.flat_entries is False
-        assert pi.instructions_filename is None
-        assert pi.config_validator is None
-        assert pi.build_entry is None
+        assert pi.install is None
 
     def test_flat_properties_are_read_only(self) -> None:
         codex = agent_adapter.get("codex")
         assert codex is not None
-        with pytest.raises(AttributeError):
-            codex.instructions_filename = "X.md"  # type: ignore[misc]
         with pytest.raises(AttributeError):
             codex.event_scripts = {}  # type: ignore[misc]
 

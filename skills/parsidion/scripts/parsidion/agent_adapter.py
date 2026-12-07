@@ -251,36 +251,9 @@ class AgentAdapter:
         return self.install.entry_matcher if self.install is not None else ""
 
     @property
-    def entry_timeout(self) -> int:
-        """Deprecated compat shim — read ``install.entry_timeout``."""
-        return self.install.entry_timeout if self.install is not None else 0
-
-    @property
-    def timeout_unit(self) -> Literal["ms", "s"]:
-        """Deprecated compat shim — read ``install.timeout_unit``."""
-        return self.install.timeout_unit if self.install is not None else "s"
-
-    @property
     def flat_entries(self) -> bool:
         """Compat shim — read ``install.flat_entries``."""
         return self.install.flat_entries if self.install is not None else False
-
-    @property
-    def instructions_filename(self) -> str | None:
-        """Deprecated compat shim — read ``install.instructions_filename``."""
-        return self.install.instructions_filename if self.install is not None else None
-
-    @property
-    def config_validator(
-        self,
-    ) -> Callable[[dict[str, object]], dict[str, object] | None] | None:
-        """Deprecated compat shim — read ``install.config_validator``."""
-        return self.install.config_validator if self.install is not None else None
-
-    @property
-    def build_entry(self) -> Callable[[str, str], dict[str, object]] | None:
-        """Deprecated compat shim — read ``install.build_entry``."""
-        return self.install.build_entry if self.install is not None else None
 
 
 # ---------------------------------------------------------------------------

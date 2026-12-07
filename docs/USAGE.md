@@ -303,7 +303,7 @@ bash ~/.claude/skills/parsidion/scripts/run_trigger_eval.sh
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path.home() / ".claude/skills/parsidion/scripts"))
-from parsidion.core.vault_index import find_notes_by_tag, find_notes_by_project
+from parsidion.core.vault_index import find_notes_by_type, find_notes_by_project
 ```
 
 ## Audit graph color group coverage

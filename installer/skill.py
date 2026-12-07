@@ -513,9 +513,12 @@ def _instructions_dest(runtime_home: Path, runtime: str) -> Path | None:
     elsewhere), so callers treat a None dest as a no-op.
     """
     adapter = agent_adapter.get(runtime)
-    if adapter is None or not adapter.instructions_filename:
+    if adapter is None or adapter.install is None:
         return None
-    return runtime_home / adapter.instructions_filename
+    filename = adapter.install.instructions_filename
+    if not filename:
+        return None
+    return runtime_home / filename
 
 
 def install_codex_agents_md(
