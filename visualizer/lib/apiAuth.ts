@@ -236,8 +236,8 @@ export type GuardResult = NextResponse | null
  *   the handler should run.
  */
 // SEC-030: mutation bodies are capped at 10 MiB. Note writes hit this before
-// req.json() buffers the payload; the check uses Content-Length when the
-// client sends it (fetch always does for string/JSON bodies).
+// req.json() buffers the payload; the check uses Content-Length, which is
+// mandatory on a body-carrying mutation (SEC-304).
 const MAX_MUTATION_BODY_BYTES = 10 * 1024 * 1024
 
 export function runGuards(req: NextRequest, opts?: { mutation?: boolean }): GuardResult {
@@ -248,9 +248,23 @@ export function runGuards(req: NextRequest, opts?: { mutation?: boolean }): Guar
   const originError = requireSameOrigin(req)
   if (originError) return originError
   if (opts?.mutation) {
-    const contentLength = Number(req.headers.get('content-length') ?? '0')
-    if (Number.isFinite(contentLength) && contentLength > MAX_MUTATION_BODY_BYTES) {
-      return NextResponse.json({ error: 'Request body too large' }, { status: 413 })
+    const rawLength = req.headers.get('content-length')
+    if (rawLength === null) {
+      // SEC-304: a chunked body carries no Content-Length and would bypass the
+      // cap below. Browser fetch with a string/JSON body always sets it, so
+      // reject instead of streaming a capped read. A bodiless request (e.g.
+      // the client's DELETE) has req.body === null and passes.
+      if (req.body !== null) {
+        return NextResponse.json({ error: 'Content-Length required' }, { status: 411 })
+      }
+    } else {
+      const contentLength = Number(rawLength)
+      if (!Number.isFinite(contentLength) || contentLength < 0) {
+        return NextResponse.json({ error: 'Invalid Content-Length' }, { status: 400 })
+      }
+      if (contentLength > MAX_MUTATION_BODY_BYTES) {
+        return NextResponse.json({ error: 'Request body too large' }, { status: 413 })
+      }
     }
     const authError = requireAuth(req)
     // requireAuth re-runs requireToken; the second call is a cheap no-op

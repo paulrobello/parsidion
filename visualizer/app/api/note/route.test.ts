@@ -83,19 +83,31 @@ function teardownVaults() {
 
 function makePutRequest(body: object, queryString = ''): NextRequest {
   const url = `http://localhost:3999/api/note${queryString}`
+  const payload = JSON.stringify(body)
+  // SEC-304: a real HTTP request always carries Content-Length; an in-process
+  // NextRequest does not, so set it explicitly.
   return new NextRequest(url, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': String(Buffer.byteLength(payload)),
+    },
+    body: payload,
   })
 }
 
 function makePostRequest(body: object, queryString = ''): NextRequest {
   const url = `http://localhost:3999/api/note${queryString}`
+  const payload = JSON.stringify(body)
+  // SEC-304: a real HTTP request always carries Content-Length; an in-process
+  // NextRequest does not, so set it explicitly.
   return new NextRequest(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': String(Buffer.byteLength(payload)),
+    },
+    body: payload,
   })
 }
 
@@ -313,7 +325,7 @@ describe('ARC-002 / note route — vault from body', () => {
     it('POST with malformed JSON body returns 400 (not 500)', async () => {
       const req = new NextRequest('http://localhost:3999/api/note', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Content-Length': '15' },
         body: '{not valid json',
       })
       const res = await POST(req)
@@ -325,7 +337,7 @@ describe('ARC-002 / note route — vault from body', () => {
     it('PUT with malformed JSON body returns 400 (not 500)', async () => {
       const req = new NextRequest('http://localhost:3999/api/note', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Content-Length': '12' },
         body: '}{ malformed',
       })
       const res = await PUT(req)

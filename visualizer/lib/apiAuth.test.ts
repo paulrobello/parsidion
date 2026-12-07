@@ -318,4 +318,50 @@ describe('withApi / runGuards (ARC-014)', () => {
     expect(res.status).toBe(413)
     expect(called).toBe(false)
   })
+
+  describe('SEC-304 — Content-Length required on body-carrying mutations', () => {
+    const bodyRequest = (headers: Record<string, string>, method = 'POST'): NextRequest =>
+      new NextRequest('http://localhost:3999/api/note', {
+        method,
+        headers: { 'content-type': 'application/json', ...headers },
+        body: '{"a":1}',
+      })
+
+    it('returns 411 when a body is sent without Content-Length', () => {
+      delete process.env.VISUALIZER_TOKEN
+      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+        const res = runGuards(bodyRequest({}, method), { mutation: true })
+        expect(res?.status).toBe(411)
+      }
+    })
+
+    it('still returns 413 for an oversize Content-Length', () => {
+      delete process.env.VISUALIZER_TOKEN
+      const res = runGuards(
+        bodyRequest({ 'content-length': String(11 * 1024 * 1024) }),
+        { mutation: true },
+      )
+      expect(res?.status).toBe(413)
+    })
+
+    it('rejects a non-numeric Content-Length with 400', () => {
+      delete process.env.VISUALIZER_TOKEN
+      const res = runGuards(bodyRequest({ 'content-length': 'abc' }), { mutation: true })
+      expect(res?.status).toBe(400)
+    })
+
+    it('passes a body with a valid Content-Length', () => {
+      delete process.env.VISUALIZER_TOKEN
+      expect(runGuards(bodyRequest({ 'content-length': '7' }), { mutation: true })).toBeNull()
+    })
+
+    it('passes a bodiless mutation (client DELETE) without Content-Length', () => {
+      delete process.env.VISUALIZER_TOKEN
+      const req = new NextRequest('http://localhost:3999/api/note?stem=x', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+      })
+      expect(runGuards(req, { mutation: true })).toBeNull()
+    })
+  })
 })
