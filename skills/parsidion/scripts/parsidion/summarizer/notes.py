@@ -236,6 +236,11 @@ def _validate_frontmatter(note_content: str) -> str | None:
     note_type = str(fm.get("type", ""))
     if note_type not in _VALID_NOTE_TYPES:
         return f"Frontmatter 'type' has invalid value: {note_type!r}"
+    # SEC-301: rule notes are human-authored persistent directives.
+    if note_type == "rule":
+        return "AI-generated notes may not use type 'rule' (rules are human-authored)"
+    if "triggers" in fm:
+        return "AI-generated notes may not set 'triggers' (rule-only field)"
 
     tags = fm.get("tags")
     if not isinstance(tags, list) or len(tags) == 0:

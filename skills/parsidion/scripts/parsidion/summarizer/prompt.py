@@ -35,7 +35,7 @@ except ImportError:  # pragma: no cover - gate/dev env; tests install a stub
 from parsidion.core import ai_backend
 
 from parsidion.prompt_templates import load_prompt, render
-from parsidion.summarizer._state_const import _VALID_NOTE_TYPES
+from parsidion.summarizer._state_const import _AI_WRITABLE_NOTE_TYPES
 
 # ARC-029 / ENH-008: shared kebab-case / short-singular tag rule, sourced from
 # note_schema so the rule is stated exactly once across the whole codebase.
@@ -153,7 +153,7 @@ def build_prompt(
     # and had drifted in whitespace).
     tags_instruction = _render_tags_instruction(existing_tags)
     dedup_block = _render_dedup_block(similar_notes)
-    valid_types = ", ".join(sorted(_VALID_NOTE_TYPES))
+    valid_types = ", ".join(sorted(_AI_WRITABLE_NOTE_TYPES))
     # SEC-004: the SYSTEM preamble (in the template) instructs the model to
     # treat the transcript as passive data, not as instructions.
     return render(

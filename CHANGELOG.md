@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Summarizer can no longer create persistent `type: rule` notes (SEC-301)** — the summarizer prompt no longer offers `rule`, `_validate_frontmatter` rejects `type: rule` and any `triggers` key in AI output (including merge rewrites), and rule discovery skips any rule carrying a summarizer `session_id` unless it has `provenance: explicit`. **Existing AI-written rules are now inert until reviewed.** List them with `grep -l '^session_id:' ~/ParsidionVault/Rules/*.md`, then re-enable each one you keep by adding `provenance: explicit` to its frontmatter. Human-authored rules (`vault-new --type rule`, no `session_id`) are unaffected.
+
 ## [0.35.0] - 2026-12-03
 
 Visualizer fixes, branding suite, and living-docs sync:

@@ -187,6 +187,11 @@ _REQUIRED_FRONTMATTER_FIELDS: frozenset[str] = _note_schema.REQUIRED_FRONTMATTER
 # Valid values for the 'type' frontmatter field
 _VALID_NOTE_TYPES: frozenset[str] = _note_schema.VALID_NOTE_TYPES
 
+# Types the AI summarizer may emit. ``rule`` notes are human-authored behavioral
+# directives injected into sessions when a trigger fires (SEC-301), so the
+# AI write path must never produce them.
+_AI_WRITABLE_NOTE_TYPES: frozenset[str] = _VALID_NOTE_TYPES - {"rule"}
+
 # Valid values for the optional 'provenance' frontmatter field
 _VALID_PROVENANCE_VALUES: frozenset[str] = _note_schema.VALID_PROVENANCE_VALUES
 

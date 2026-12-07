@@ -1734,11 +1734,13 @@ def test_arc010_prompt_lists_knowledge_type(monkeypatch: pytest.MonkeyPatch) -> 
         existing_tags=[],
         session_id="abc-123",
     )
-    # The prompt must enumerate every valid type — including knowledge — so
-    # the model can emit one. The interpolation must come from the constant.
+    # The prompt must enumerate every AI-writable type — including knowledge —
+    # so the model can emit one. ``rule`` is human-authored only (SEC-301).
     assert "knowledge" in prompt
-    for t in summarize_sessions._VALID_NOTE_TYPES:
+    for t in summarize_sessions._VALID_NOTE_TYPES - {"rule"}:
         assert t in prompt, f"prompt missing type {t!r}"
+    type_line = next(ln for ln in prompt.splitlines() if "one of:" in ln)
+    assert "rule" not in type_line
 
 
 # --- ARC-012: task-group boundary isolates failures -------------------------

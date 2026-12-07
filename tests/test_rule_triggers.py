@@ -35,6 +35,7 @@ def _write_rule(
     type_: str = "rule",
     status: str | None = None,
     body: str = "Always enable WAL mode before long write transactions.",
+    extra_fm: str = "",
 ) -> Path:
     """Write one rule note into *vault*; returns its path."""
     folder = vault / "Rules"
@@ -47,6 +48,7 @@ def _write_rule(
         "tags: [rule]\n"
         f"triggers: {triggers}\n"
         f'related: ["[[vault-index]]"]{status_line}\n'
+        f"{extra_fm}"
         "---\n\n"
         f"# {stem.replace('-', ' ').title()}\n\n"
         f"{body}\n"
@@ -150,6 +152,52 @@ class TestLoadRuleNotes:
         monkeypatch.setattr(rule_triggers, "load_note_index_metadata", fake_rows)
         rules = rule_triggers.load_rule_notes(tmp_vault)
         assert [r["stem"] for r in rules] == ["indexed-rule"]
+
+    def test_ai_written_rule_is_inert_until_marked_explicit(
+        self, tmp_vault: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """SEC-301: a rule carrying a summarizer session_id never injects."""
+        _write_rule(vault=tmp_vault, stem="human-rule")
+        ai = _write_rule(
+            vault=tmp_vault,
+            stem="ai-rule",
+            triggers="[always]",
+            extra_fm="session_id: 11111111-2222-3333-4444-555555555555\n",
+        )
+        reviewed = _write_rule(
+            vault=tmp_vault,
+            stem="reviewed-ai-rule",
+            extra_fm=(
+                "session_id: 11111111-2222-3333-4444-555555555556\n"
+                "provenance: explicit\n"
+            ),
+        )
+        # Walk fallback (no index).
+        walk_stems = {r["stem"] for r in rule_triggers.load_rule_notes(tmp_vault)}
+        assert walk_stems == {"human-rule", "reviewed-ai-rule"}
+
+        # Index-first path.
+        rows = [
+            {
+                "stem": p.stem,
+                "path": str(p),
+                "folder": "Rules",
+                "title": p.stem,
+                "summary": "",
+                "tags": [],
+                "note_type": "rule",
+                "project": "",
+                "mtime": 1.0,
+            }
+            for p in (tmp_vault / "Rules" / "human-rule.md", ai, reviewed)
+        ]
+        monkeypatch.setattr(
+            rule_triggers,
+            "load_note_index_metadata",
+            lambda vault=None, limit=5000: rows,
+        )
+        index_stems = {r["stem"] for r in rule_triggers.load_rule_notes(tmp_vault)}
+        assert index_stems == {"human-rule", "reviewed-ai-rule"}
 
     def test_match_rules_attaches_matched(self) -> None:
         rules = [

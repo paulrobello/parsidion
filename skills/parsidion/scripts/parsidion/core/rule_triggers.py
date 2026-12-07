@@ -64,6 +64,19 @@ def load_rule_notes(vault: str | Path) -> list[dict[str, Any]]:
     return _rules_from_walk(v)
 
 
+def _is_unreviewed_ai_rule(fm: dict[str, Any]) -> bool:
+    """True for a summarizer-written rule that no human has opted in (SEC-301).
+
+    Human rules (``vault-new --type rule``) carry no ``session_id``. A rule
+    with a non-empty ``session_id`` came from the AI write path and stays
+    inert until reviewed, which is recorded as ``provenance: explicit``.
+    """
+    session_id = fm.get("session_id")
+    if session_id is None or not str(session_id).strip():
+        return False
+    return fm.get("provenance") != "explicit"
+
+
 def _rule_from_path(
     p: Path,
     vault: Path,
@@ -84,6 +97,8 @@ def _rule_from_path(
     if fm.get("type") != "rule":
         return None
     if fm.get("status") == note_schema.STATUS_SUPERSEDED:
+        return None
+    if _is_unreviewed_ai_rule(fm):
         return None
     triggers = note_schema.parse_triggers(fm)
     if not triggers:
@@ -114,6 +129,7 @@ def _rules_from_walk(vault: Path) -> list[dict[str, Any]]:
         if (
             fm.get("type") != "rule"
             or fm.get("status") == note_schema.STATUS_SUPERSEDED
+            or _is_unreviewed_ai_rule(fm)
         ):
             continue
         triggers = note_schema.parse_triggers(fm)
