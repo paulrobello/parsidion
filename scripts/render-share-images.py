@@ -21,7 +21,7 @@ finally block, and the agentchrome browser session is disconnected.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import argparse
 import json
@@ -520,7 +520,7 @@ class VisualizerServer:
             # exclusion as the tests exercise, no maxcolors cap.
             bx0, by0, bx1, by1 = crop_box
             colors = share_image_gate.crop_histogram(
-                list(rgb.getdata()),
+                list(cast("list[tuple[int, int, int]]", rgb.getdata())),
                 rgb.width,
                 rgb.height,
                 (bx0, by0, bx1 - bx0, by1 - by0),
@@ -593,7 +593,7 @@ def composited_visualizer_card(screenshot: Image.Image) -> Image.Image:
     header_height = 175
     product = screenshot.convert("RGB")
     if product.size != (WIDTH, HEIGHT):
-        product = product.resize((WIDTH, HEIGHT), Image.LANCZOS)
+        product = product.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
     card.paste(product, (0, header_height))
     card_draw = ImageDraw.Draw(card, "RGBA")
     card_draw.rectangle(
