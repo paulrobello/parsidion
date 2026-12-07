@@ -158,6 +158,8 @@ export function useVaultFiles(opts: Opts): {
 
   useEffect(() => {
     mountedRef.current = true
+    // connect() opens the EventSource and sets 'connecting' synchronously; the
+    // status is external-subscription state, so it cannot be derived during render.
     connect() // eslint-disable-line react-hooks/set-state-in-effect
     return () => {
       mountedRef.current = false

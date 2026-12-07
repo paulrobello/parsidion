@@ -66,7 +66,17 @@ export function useNoteContent({
   const [externallyModified, setExternallyModified] = useState(false)
   const savedScrollRef = useRef(0)
 
+  // Latest-value ref for inputs the effects read but must not re-run on: the
+  // load effect is keyed on noteKey (not the node object, whose identity changes
+  // on a same-note reload) and the refresh effect only on refreshTrigger (a
+  // counter bumped by the file watcher). Declared first so it runs before them.
+  const latest = useRef({ noteId, notePath, isEditing, onNoteChange, startTransition, scrollRef })
   useEffect(() => {
+    latest.current = { noteId, notePath, isEditing, onNoteChange, startTransition, scrollRef }
+  })
+
+  useEffect(() => {
+    const { noteId, notePath, onNoteChange, startTransition } = latest.current
     if (noteId === null) return
     onNoteChange()
     let cancelled = false
@@ -83,14 +93,15 @@ export function useNoteContent({
       }
     })
     return () => { cancelled = true }
-  // Keyed on noteKey (not the node object) so a same-note reload with a new object
-  // identity doesn't re-run this effect and reset isEditing / refetch content.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteKey, fetchContent])
 
   useEffect(() => {
+    const { noteId, notePath, isEditing, startTransition, scrollRef } = latest.current
     if (refreshTrigger === 0 || noteId === null) return
     if (isEditing) {
+      // A watcher event while editing must flag the note immediately; the flag
+      // is cleared by the owner on save/reload, so it is event state, not derived.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setExternallyModified(true)
       return
     }
@@ -107,12 +118,7 @@ export function useNoteContent({
       } catch { /* ignore refresh errors */ }
     })
     return () => { cancelled = true }
-  // QA-017: Only re-fetches when refreshTrigger changes (a counter incremented
-  // by the WebSocket file-watcher).  Including `stem`, `vault`, or `setContent`
-  // would cause re-fetches when switching tabs, which is handled by the initial
-  // load effect above this one.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshTrigger])
+  }, [refreshTrigger, fetchContent])
 
   useEffect(() => {
     if (savedScrollRef.current > 0 && scrollRef.current) {

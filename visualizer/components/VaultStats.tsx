@@ -1,7 +1,7 @@
 // components/VaultStats.tsx
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ConfirmDialog } from './ConfirmDialog'
 
@@ -76,6 +76,7 @@ export function VaultStats({ vault, totalNotes }: Props) {
   const mountedRef = useRef(true)
   const runningRef = useRef(false)
   const prevRunningRef = useRef(false)
+  const progressRef = useRef<Progress | null>(null)
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const q = vault ? `?vault=${encodeURIComponent(vault)}` : ''
@@ -84,29 +85,32 @@ export function VaultStats({ vault, totalNotes }: Props) {
   const summarizeUrl = `/api/summarize${q}`
   const healthUrl = `/api/health${q}`
 
+  // Mirror state into refs so effects that must not re-run on every change
+  // (the run-finish detector) can still read the latest values.
   useEffect(() => {
     runningRef.current = running
-  }, [running])
+    progressRef.current = progress
+  }, [running, progress])
 
-  const flashMsg = (msg: string) => {
+  const flashMsg = useCallback((msg: string) => {
     if (!mountedRef.current) return
     setFlash(msg)
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
     flashTimerRef.current = setTimeout(() => {
       if (mountedRef.current) setFlash(null)
     }, FLASH_MS)
-  }
+  }, [])
 
-  const fetchPending = () => {
+  const fetchPending = useCallback(() => {
     fetch(statsUrl)
       .then(r => r.json())
       .then((d: { pendingSummaries?: number }) => {
         if (mountedRef.current) setPending(d.pendingSummaries ?? 0)
       })
       .catch(err => console.warn('[VaultStats] /api/stats failed:', err))
-  }
+  }, [statsUrl])
 
-  const fetchStatus = async (): Promise<boolean> => {
+  const fetchStatus = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch(statusUrl)
       if (!res.ok) return runningRef.current
@@ -120,13 +124,13 @@ export function VaultStats({ vault, totalNotes }: Props) {
       console.warn('[VaultStats] /api/summarizer/status failed:', err)
       return runningRef.current
     }
-  }
+  }, [statusUrl])
 
   // ENH-007: fetch the composite vault health report. Called on mount /
   // vault-change and on manual click of the health chip. Uses --fast by
   // default so the chip populates in <1s on a 7k-note vault; a non-fast
   // refresh would lock the metadata-quality scanner for several seconds.
-  const fetchHealth = async () => {
+  const fetchHealth = useCallback(async () => {
     setHealthLoading(true)
     try {
       const res = await fetch(`${healthUrl}${q ? '&' : '?'}fast=1`)
@@ -138,7 +142,7 @@ export function VaultStats({ vault, totalNotes }: Props) {
     } finally {
       if (mountedRef.current) setHealthLoading(false)
     }
-  }
+  }, [healthUrl, q])
 
   // Mount / vault-change: detect an in-progress run, then baseline pending poll.
   useEffect(() => {
@@ -158,8 +162,7 @@ export function VaultStats({ vault, totalNotes }: Props) {
       clearInterval(interval)
       document.removeEventListener('visibilitychange', onVisible)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vault])
+  }, [fetchStatus, fetchPending, fetchHealth])
 
   // Fast poll while a run is active.
   useEffect(() => {
@@ -168,26 +171,13 @@ export function VaultStats({ vault, totalNotes }: Props) {
       void fetchStatus()
     }, RUN_POLL_MS)
     return () => clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running])
-
-  // Detect run finish (true → false): refresh the view, sync pending, flash feedback.
-  useEffect(() => {
-    if (prevRunningRef.current && !running) {
-      void refreshVaultView()
-      fetchPending()
-      const failed = !!progress && progress.errors > 0
-      flashMsg(failed ? '⚠ Summarizer finished with errors' : '✓ Summarizer finished')
-    }
-    prevRunningRef.current = running
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running])
+  }, [running, fetchStatus])
 
   // Rebuild graph.json after a summarizer run. The summarizer doesn't rebuild
   // graph.json by default and can't signal this server; /api/graph/rebuild
   // rebuilds it AND broadcasts graph:rebuilt, which reloads the graph and
   // (via useVaultFiles) refreshes the file list — so new notes appear in both.
-  const refreshVaultView = async () => {
+  const refreshVaultView = useCallback(async () => {
     try {
       await fetch(`/api/graph/rebuild${q}`, {
         method: 'POST',
@@ -197,7 +187,19 @@ export function VaultStats({ vault, totalNotes }: Props) {
     } catch (err) {
       console.warn('[VaultStats] post-run graph rebuild failed:', err)
     }
-  }
+  }, [q])
+
+  // Detect run finish (true → false): refresh the view, sync pending, flash feedback.
+  useEffect(() => {
+    if (prevRunningRef.current && !running) {
+      void refreshVaultView()
+      fetchPending()
+      const lastProgress = progressRef.current
+      const failed = !!lastProgress && lastProgress.errors > 0
+      flashMsg(failed ? '⚠ Summarizer finished with errors' : '✓ Summarizer finished')
+    }
+    prevRunningRef.current = running
+  }, [running, refreshVaultView, fetchPending, flashMsg])
 
   const handleConfirm = async () => {
     setConfirmOpen(false)

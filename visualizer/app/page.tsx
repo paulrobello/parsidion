@@ -28,6 +28,16 @@ export default function Home() {
 
   // Initialize state before the load effect so selectedVault is available immediately
   const state = useVisualizerState(graphData)
+  // Setters from useState/useLocalStorage keep a stable identity, so effects can
+  // list them without re-running.
+  const { setSidebarCollapsed, setIsLayoutRunning } = state
+  // The mount effect loads the vault selected at first render and must not
+  // follow later vault switches (the switch effect below owns those).
+  const initialVaultRef = useRef(state.selectedVault)
+  const isLayoutRunningRef = useRef(state.isLayoutRunning)
+  useEffect(() => {
+    isLayoutRunningRef.current = state.isLayoutRunning
+  }, [state.isLayoutRunning])
 
   useEffect(() => {
     localStorage.removeItem('vv:isLayoutRunning')
@@ -35,13 +45,10 @@ export default function Home() {
       localStorage.removeItem('vv:threshold')
       localStorage.setItem('vv:threshold_v2', '1')
     }
-    loadGraphData(state.selectedVault)
+    loadGraphData(initialVaultRef.current)
       .then(setGraphData)
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false))
-  // QA-017: Mount-only effect for initial graph data load and localStorage
-  // migration.  Must not re-run when state changes.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const handleNoteModified = useCallback((notePath: string) => {
@@ -135,21 +142,20 @@ export default function Home() {
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 768px)')
     const handler = (e: MediaQueryListEvent) => {
-      if (e.matches) state.setSidebarCollapsed(true)
+      if (e.matches) setSidebarCollapsed(true)
     }
-    if (mq.matches) state.setSidebarCollapsed(true)
+    if (mq.matches) setSidebarCollapsed(true)
     mq.addEventListener('change', handler)
     return () => mq.removeEventListener('change', handler)
-  // QA-017: Mount-only effect for responsive sidebar collapse on mobile.
-  // state.setSidebarCollapsed is stable (useCallback), but including it
-  // would make this depend on the entire state object.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [setSidebarCollapsed])
 
   // Reload graph when the user switches vaults (skip the very first render — initial load handles it)
   const isFirstRender = useRef(true)
   useEffect(() => {
     if (isFirstRender.current) { isFirstRender.current = false; return }
+    // The loading overlay must show before the vault-switch fetch starts, so a
+    // stale graph is never presented under the new vault's name.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
     setError(null)
     loadGraphData(state.selectedVault)
@@ -188,16 +194,14 @@ export default function Home() {
   // Pause sim when leaving graph view; resume if it was running when we return.
   useEffect(() => {
     if (state.viewMode !== 'graph') {
-      simWasRunningRef.current = state.isLayoutRunning
-      if (state.isLayoutRunning) state.setIsLayoutRunning(false)
+      // Read through a ref: depending on isLayoutRunning would re-run this
+      // effect each time it toggles the simulation itself.
+      simWasRunningRef.current = isLayoutRunningRef.current
+      if (isLayoutRunningRef.current) setIsLayoutRunning(false)
     } else {
-      if (simWasRunningRef.current) state.setIsLayoutRunning(true)
+      if (simWasRunningRef.current) setIsLayoutRunning(true)
     }
-  // QA-017: Only reacts to viewMode changes.  Including state.isLayoutRunning
-  // or state.setIsLayoutRunning would create an infinite loop (the effect
-  // toggles isLayoutRunning, which would re-trigger itself).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.viewMode])
+  }, [state.viewMode, setIsLayoutRunning])
 
   const handleNavigate = useCallback((stem: string, newTab: boolean) => {
     const resolved = state.resolveWikilink(stem) ?? stem
@@ -228,6 +232,9 @@ export default function Home() {
     if (pendingOpenStem && state.nodeMap.has(pendingOpenStem)) {
       state.openNote(pendingOpenStem, false)
       state.setViewMode('read')
+      // One-shot handoff: the request is consumed as soon as the reloaded graph
+      // contains the new note, so it cannot be derived during render.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPendingOpenStem(null)
     }
   }, [pendingOpenStem, state])

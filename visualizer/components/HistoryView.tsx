@@ -38,6 +38,8 @@ export function HistoryView({ stem, notePath, node, vault, onClose }: Props) {
 
   // Load commit history on mount; abort stale in-flight requests when stem/notePath/vault changes
   useEffect(() => {
+    // The loading flag must flip before the fetch starts so a stale commit
+    // list is never shown for the new note; this is a fetch-effect, not derived state.
     setLoadingCommits(true) // eslint-disable-line react-hooks/set-state-in-effect
     setCommitsError(null)
     const controller = new AbortController()
@@ -67,6 +69,8 @@ export function HistoryView({ stem, notePath, node, vault, onClose }: Props) {
 
   // Fetch diff whenever from/to changes; abort stale in-flight requests
   useEffect(() => {
+    // Clearing the diff when a side is unselected must be synchronous with the
+    // selection change, or the previous pair's diff flashes under the new header.
     if (!fromHash || !toHash) { setRawDiff(''); return } // eslint-disable-line react-hooks/set-state-in-effect
     const controller = new AbortController()
     setLoadingDiff(true)

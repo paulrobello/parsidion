@@ -166,9 +166,13 @@ export function useSigmaInstance(opts: UseSigmaInstanceOptions): SigmaInstanceRe
     pathSourceRef.current = null
     pathNodesRef.current = new Set()
     pathEdgesRef.current = new Set()
-    // refs from useForceLayout are stable; exhaustive-deps can't see that
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    // Every dependency is a ref owned by useForceLayout / GraphCanvas, so the
+    // identities never change and listing them keeps this callback stable.
+  }, [
+    rafRef, layoutLoopRef, simVelocitiesRef, layoutGraphRef, sigmaRefreshRef,
+    highlightedNodesRef, highlightedEdgesRef, hoveredNodeRef, isDraggingRef,
+    draggedNodeRef, dragPositionRef, pathSourceRef, pathNodesRef, pathEdgesRef,
+  ])
 
   useEffect(() => {
     if (!containerRef.current || !data) return

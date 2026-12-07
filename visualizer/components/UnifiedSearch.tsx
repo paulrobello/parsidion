@@ -71,6 +71,8 @@ export function UnifiedSearch({ nodes, vault, onSelect }: Props) {
   // Semantic fetch: debounce keystrokes, abort superseded requests.
   useEffect(() => {
     if (!isSemantic || semanticQuery.length < SEMANTIC_MIN_CHARS) {
+      // Dropping to the idle state must happen in the same tick the query falls
+      // below the minimum length, otherwise stale semantic hits stay visible.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSemanticItems([])
       setSemanticStatus('idle')
