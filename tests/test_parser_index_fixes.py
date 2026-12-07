@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 import update_index
+from parsidion.core.note_index import parse_note_record
 import parsidion.core.vault_config as vault_config
 import parsidion.core.vault_index as vault_index
 import parsidion.core.vault_path as vault_path
@@ -184,14 +185,15 @@ class TestNumericTagEndToEnd:
             "---\ntags: [placeholder]\n---\n\n# Legacy\n",
             encoding="utf-8",
         )
-        # Simulate an older parser that coerced list items to int
-        monkeypatch.setattr(
-            update_index,
-            "parse_frontmatter",
-            lambda _content: {"tags": [2026, "python"]},
-        )
+        # Simulate a legacy parser that coerced a list item to int.
+        def legacy_parse(path: Path, vault: Path) -> object:
+            return parse_note_record(
+                path, vault, parse_fm=lambda _c: {"tags": [2026, "python"]}
+            )
 
-        _, _, _, _, db_rows, tag_counter = update_index.build_index(tmp_vault)
+        _, _, _, _, db_rows, tag_counter = update_index.build_index(
+            tmp_vault, parse=legacy_parse
+        )
 
         assert tag_counter["2026"] == 1
         assert tag_counter["python"] == 1

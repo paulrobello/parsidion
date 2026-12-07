@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 
 import update_index
+from parsidion.core.note_index import parse_note_record
 import parsidion.core.vault_config as vault_config
 import parsidion.core.vault_index as vault_index
 import parsidion.core.vault_path as vault_path
@@ -77,12 +78,12 @@ class TestParseWarningCollector:
             encoding="utf-8",
         )
         # Simulate a legacy parser that coerced a list item to int.
-        monkeypatch.setattr(
-            update_index,
-            "parse_frontmatter",
-            lambda _content: {"tags": [2026, "python"]},
-        )
-        update_index.build_index(vault=tmp_vault)
+        def legacy_parse(path: Path, vault: Path) -> object:
+            return parse_note_record(
+                path, vault, parse_fm=lambda _c: {"tags": [2026, "python"]}
+            )
+
+        update_index.build_index(vault=tmp_vault, parse=legacy_parse)
         warnings = vault_index.drain_parse_warnings()
         assert any("coercing non-string tag" in w for w in warnings)
 

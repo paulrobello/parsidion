@@ -21,16 +21,19 @@ Stdlib-only at module load.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from parsidion.core.note_docs import build_claude_md
 from parsidion.core.note_index import (
     NoteEntry,
+    NoteRecord,
     _build_note_db_rows,
     _compute_incoming_link_counts,
     _compute_incoming_link_stems,
     _normalize_tag_tokens,
+    parse_note_record,
 )
 from parsidion.core.vault_fs import ensure_vault_dirs
 from parsidion.core.vault_index import all_vault_notes_walk
@@ -46,6 +49,7 @@ def build_index(
     vault: Path,
     *,
     now: datetime | None = None,
+    parse: Callable[[Path, Path], NoteRecord | None] = parse_note_record,
 ) -> tuple[
     str,
     int,
@@ -75,6 +79,9 @@ def build_index(
         now: Run timestamp; None uses the current time. The equivalence test
             passes a fixed ``now`` so both doc generations share cutoffs and
             header stamps.
+        parse: Per-note parser ``(note_path, vault) -> NoteRecord | None``.
+            Defaults to :func:`parsidion.core.note_index.parse_note_record`;
+            tests inject a stub here instead of patching module globals.
 
     Returns:
         A tuple of (index_content, note_count, tag_count, folder_notes_extended, db_rows, tag_counter).
@@ -89,14 +96,6 @@ def build_index(
     now = now or datetime.now()
     cutoff_ts: float = (now - timedelta(days=RECENT_DAYS)).timestamp()
     stale_cutoff_ts: float = (now - timedelta(days=STALE_DAYS)).timestamp()
-
-    # Late import: ``_parse_note_record`` stays in the entry shim because
-    # ``tests/test_index_enhancements.py`` and ``tests/test_parser_index_fixes.py``
-    # patch ``update_index.parse_frontmatter`` and the bare-name call from
-    # inside ``_parse_note_record`` must resolve through the patched module's
-    # globals. Importing it lazily here keeps the patch surface intact without
-    # a circular import (the shim is fully loaded by the time build_index runs).
-    import update_index as _ui  # noqa: PLC0415
 
     # Collected data per note
     tag_counter: Counter[str] = Counter()
@@ -117,7 +116,7 @@ def build_index(
     # path -> (content, fm, title, summary, folder, mtime, tags_list)
 
     for note_path in notes:
-        record = _ui._parse_note_record(note_path, vault)
+        record = parse(note_path, vault)
         if record is None:
             continue
 
