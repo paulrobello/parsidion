@@ -49,6 +49,8 @@ export interface RunScriptOptions {
   signal?: AbortSignal
   /** Working directory for the subprocess. */
   cwd?: string
+  /** Environment for the subprocess. Defaults to `process.env`. */
+  env?: NodeJS.ProcessEnv
   /**
    * Exit codes to treat as success (in addition to 0). `git diff` uses 1 to
    * mean "differences found" — pass `[1]` there to keep the success path.
@@ -101,7 +103,11 @@ export function runScript(
   }
 
   return new Promise<RunScriptResult>((resolve, reject) => {
-    const proc = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], cwd: opts.cwd })
+    const proc = spawn(cmd, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: opts.cwd,
+      env: opts.env ?? process.env,
+    })
 
     let stdout = ''
     let stderr = ''

@@ -17,7 +17,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { envWithoutClaudecode } from './env'
-import { findParsidionScript } from './scriptResolver'
+import { findParsidionScript, parsidionScriptsRoot } from './scriptResolver'
 import { runScript, ScriptFailedError, ScriptTimeoutError } from './runScript'
 
 const HOME = os.homedir()
@@ -263,6 +263,7 @@ async function runVaultHealth(
   try {
     ({ stdout, stderr } = await runScript('uv', args, {
       timeoutMs: opts?.timeoutMs ?? 60_000,
+      env: { ...process.env, PYTHONPATH: parsidionScriptsRoot(script) },
     }))
   } catch (err) {
     if (err instanceof ScriptTimeoutError) {

@@ -99,4 +99,13 @@ describe('runScript', () => {
       expect((err as ScriptFailedError).exitCode).toBeNull()
     }
   })
+
+  test('passes opts.env to the subprocess', async () => {
+    const { stdout } = await runScript(
+      'bun',
+      ['--eval', 'process.stdout.write(process.env.ARC301_PROBE ?? "unset")'],
+      { env: { ...process.env, ARC301_PROBE: 'set' } },
+    )
+    expect(stdout).toBe('set')
+  })
 })

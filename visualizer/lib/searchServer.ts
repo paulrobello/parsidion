@@ -10,7 +10,7 @@
 import 'server-only'
 
 import path from 'path'
-import { findParsidionScript } from './scriptResolver'
+import { findParsidionScript, parsidionScriptsRoot } from './scriptResolver'
 import {
   runScript,
   ScriptAbortedError,
@@ -71,6 +71,7 @@ export async function runVaultSearch(
       ({ stdout, stderr } = await runScript('uv', args, {
         timeoutMs,
         signal: opts?.signal,
+        env: { ...process.env, PYTHONPATH: parsidionScriptsRoot(scriptPath) },
       }))
     } catch (err) {
       if (err instanceof ScriptAbortedError) throw new SearchFailedError('semantic search aborted')

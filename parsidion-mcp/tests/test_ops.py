@@ -150,78 +150,83 @@ def test_vault_doctor_timeout_is_120s() -> None:
 
 
 # ---------------------------------------------------------------------------
-# vault_health (ENH-007)
+# vault_health (ENH-007; ARC-301: computed in-process, no script path)
 # ---------------------------------------------------------------------------
 
 
-def test_vault_health_subprocesses_health_json() -> None:
+@pytest.fixture()
+def fixture_vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Register a minimal real vault in a temp vaults.yaml; return its name."""
+    from parsidion.core import vault_path as _vp
+    from parsidion.core.vault_config import clear_config_cache
+
+    _vp.resolve_vault.cache_clear()  # type: ignore[attr-defined]
+    clear_config_cache()
+    vault = tmp_path / "vault"
+    (vault / "Patterns").mkdir(parents=True)
+    (vault / "Patterns" / "sample-note.md").write_text(
+        "---\ndate: 2026-01-01\ntype: pattern\ntags: [x]\n"
+        'confidence: high\nsources: []\nrelated: ["[[sample-note]]"]\n---\n'
+        "# Sample\n\nBody.\n",
+        encoding="utf-8",
+    )
+    cfg = tmp_path / "config" / "parsidion"
+    cfg.mkdir(parents=True)
+    (cfg / "vaults.yaml").write_text(
+        f"vaults:\n  ops-health-test: {vault}\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.delenv("CLAUDE_VAULT", raising=False)
+    return "ops-health-test"
+
+
+def test_vault_health_real_report_is_valid_json(fixture_vault: str) -> None:
+    """ARC-301 contract test: un-mocked call against a real fixture vault."""
+    import json
+
+    result = vault_health(vault=fixture_vault, fast=True)
+
+    report = json.loads(result)
+    assert "overall" in report
+    assert "dimensions" in report
+    assert report["vault"].endswith("vault")
+
+
+def test_vault_health_does_not_spawn_subprocess(fixture_vault: str) -> None:
     with patch("parsidion_mcp.tools.ops.subprocess.run") as mock_run:
-        mock_run.return_value = _make_proc(
-            stdout='{"overall": 82, "grade": "B", "dimensions": []}'
-        )
-        result = vault_health()
+        vault_health(vault=fixture_vault, fast=True)
 
-    cmd = mock_run.call_args[0][0]
-    # The subprocess must request both --health and --json; the JSON form is
-    # what the MCP tool contract promises.
-    assert "--health" in cmd
-    assert "--json" in cmd
-    assert cmd[:3] == ["uv", "run", "--no-project"]
-    assert result == '{"overall": 82, "grade": "B", "dimensions": []}'
+    mock_run.assert_not_called()
 
 
-def test_vault_health_fast_flag_appended() -> None:
-    with patch("parsidion_mcp.tools.ops.subprocess.run") as mock_run:
-        mock_run.return_value = _make_proc(stdout='{"overall": 100}')
-        vault_health(fast=True)
-
-    cmd = mock_run.call_args[0][0]
-    assert "--fast" in cmd
-
-
-def test_vault_health_without_vault_omits_vault_flag() -> None:
-    with patch("parsidion_mcp.tools.ops.subprocess.run") as mock_run:
-        mock_run.return_value = _make_proc(stdout='{"overall": 100}')
-        vault_health()
-
-    cmd = mock_run.call_args[0][0]
-    assert "--vault" not in cmd
-
-
-def test_vault_health_with_vault_appends_vault_flag() -> None:
+def test_vault_health_fast_flag_skips_metadata() -> None:
     with (
-        patch("parsidion_mcp.tools.ops.subprocess.run") as mock_run,
+        patch("parsidion_mcp.tools.ops.vault_health_mod") as mock_vh,
         patch("parsidion_mcp.tools.ops.vault_path") as mock_vp,
     ):
-        mock_run.return_value = _make_proc(stdout='{"overall": 100}')
         mock_vp.resolve_vault.return_value = Path("/tmp/work-vault")
-        vault_health(vault="work-vault")
+        mock_vh.to_json.return_value = '{"overall": 100}'
+        result = vault_health(vault="work-vault", fast=True)
 
-    cmd = mock_run.call_args[0][0]
-    assert "--vault" in cmd
-    assert "/tmp/work-vault" in cmd
+    mock_vh.compute_health_report.assert_called_once_with(
+        Path("/tmp/work-vault"), skip_metadata=True
+    )
     mock_vp.resolve_vault.assert_called_once_with(explicit="work-vault")
+    assert result == '{"overall": 100}'
 
 
-def test_vault_health_nonzero_exit_raises() -> None:
-    with patch("parsidion_mcp.tools.ops.subprocess.run") as mock_run:
-        mock_run.return_value = _make_proc(returncode=1, stderr="boom")
-        with pytest.raises(OpsToolError):
-            vault_health()
-
-
-def test_vault_health_timeout_is_60s() -> None:
-    with patch("parsidion_mcp.tools.ops.subprocess.run") as mock_run:
-        mock_run.return_value = _make_proc(stdout='{"overall": 100}')
+def test_vault_health_without_vault_passes_none() -> None:
+    with patch("parsidion_mcp.tools.ops.vault_health_mod") as mock_vh:
+        mock_vh.to_json.return_value = "{}"
         vault_health()
 
-    assert mock_run.call_args[1]["timeout"] == 60
+    mock_vh.compute_health_report.assert_called_once_with(None, skip_metadata=False)
 
 
-def test_vault_health_timeout_raises() -> None:
-    with patch("parsidion_mcp.tools.ops.subprocess.run") as mock_run:
-        mock_run.side_effect = subprocess.TimeoutExpired(cmd="uv", timeout=60)
-        with pytest.raises(OpsToolError, match="timed out"):
+def test_vault_health_failure_raises_ops_tool_error() -> None:
+    with patch("parsidion_mcp.tools.ops.vault_health_mod") as mock_vh:
+        mock_vh.compute_health_report.side_effect = RuntimeError("boom")
+        with pytest.raises(OpsToolError, match="boom"):
             vault_health()
 
 
@@ -233,7 +238,7 @@ def test_vault_health_timeout_raises() -> None:
 class TestScriptsDirFromImportedPackage:
     """ARC-021 / ARC-200 step 1: SCRIPTS_DIR must come from the imported
     ``core`` package's location (its parent — the scripts root holding
-    vault_doctor.py / vault_stats.py), not the hardwired ~/.claude path.
+    vault_doctor.py / update_index.py), not the hardwired ~/.claude path.
     On Unix this matches the symlinked install; on Windows (where the
     installer copies) it follows whatever the editable install points at —
     keeping import and subprocess consistent.

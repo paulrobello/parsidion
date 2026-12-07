@@ -6,20 +6,21 @@ import subprocess
 from pathlib import Path
 
 import parsidion.core as core
+from parsidion.core import vault_health as vault_health_mod
 from parsidion.core import vault_index, vault_path
 
 # ARC-021 / ARC-200 step 1: resolve SCRIPTS_DIR from the imported package's
 # __file__ rather than the hardwired ``~/.claude/skills/parsidion/scripts``
 # constant. The ``core`` package lives one level below the scripts root
-# (parsidion/, ARC-201), so SCRIPTS_DIR is
-# parsidion.core.__file__'s parent — the directory holding vault_doctor.py /
-# vault_stats.py, the scripts the subprocess tools below invoke. The MCP
+# (parsidion/, ARC-201), so SCRIPTS_DIR is parsidion.core.__file__'s parent —
+# the directory holding the root-level entry scripts the subprocess tools
+# below invoke (vault_doctor.py, update_index.py). Scripts that moved into the
+# ``parsidion/`` package (vault_stats, vault_search, ...) are not there, so
+# callers must use the package API in-process instead (ARC-301). The MCP
 # server imports the scripts layer via the editable install, so this points
-# at the *same* code the process is running — subprocessing it (rather than a
-# possibly-drifted ~/.claude copy) keeps import and subprocess consistent.
-# On Unix this is the same path because the installer symlinks
-# ~/.claude/skills/parsidion at the repo; on Windows (where the installer
-# copies) this matters.
+# at the *same* code the process is running. On Unix this is the same path
+# because the installer symlinks ~/.claude/skills/parsidion at the repo; on
+# Windows (where the installer copies) this matters.
 SCRIPTS_DIR: Path = Path(core.__file__).resolve().parent.parent.parent
 
 
@@ -135,9 +136,9 @@ def vault_health(vault: str | None = None, *, fast: bool = False) -> str:
     dimension carries a concrete ``action`` command when unhealthy, or
     ``null`` when healthy.
 
-    Read-only — never mutates the vault. Subprocesses ``vault-stats
-    --health --json`` so the import and subprocess layers see the same code
-    (same pattern as ``rebuild_index`` / ``vault_doctor``).
+    Read-only — never mutates the vault. Computed in-process through
+    ``parsidion.core.vault_health`` (the same scorer ``vault-stats --health
+    --json`` uses), so no script path or subprocess is involved (ARC-301).
 
     Args:
         vault: Optional vault reference (name from vaults.yaml, or absolute path).
@@ -152,38 +153,11 @@ def vault_health(vault: str | None = None, *, fast: bool = False) -> str:
     Raises:
         OpsToolError: On command failure, timeout, or missing binary.
     """
-    script = SCRIPTS_DIR / "vault_stats.py"
-    args: list[str] = [
-        "uv",
-        "run",
-        "--no-project",
-        str(script),
-        "--health",
-        "--json",
-    ]
-    if fast:
-        args.append("--fast")
-    # ARC-021: thread the explicit vault into the subprocess so multi-vault
-    # users reach the right report regardless of which vault the caller asked
-    # about.
     resolved_vault = _resolve_vault_path(vault)
-    if resolved_vault is not None:
-        args.extend(["--vault", str(resolved_vault)])
-
     try:
-        result = subprocess.run(
-            args,
-            capture_output=True,
-            text=True,
-            timeout=60,
+        report = vault_health_mod.compute_health_report(
+            resolved_vault, skip_metadata=fast
         )
-        output = (result.stdout + result.stderr).strip()
-        if result.returncode != 0:
-            raise OpsToolError(output)
-        return output or '{"error": "vault-stats produced no output"}'
-    except subprocess.TimeoutExpired as err:
-        raise OpsToolError("command timed out after 60s") from err
-    except FileNotFoundError as exc:
-        raise OpsToolError(str(exc)) from exc
-    except OSError as exc:
-        raise OpsToolError(str(exc)) from exc
+        return vault_health_mod.to_json(report)
+    except Exception as exc:  # noqa: BLE001 - surface any scorer failure as OpsToolError
+        raise OpsToolError(f"vault health failed: {exc}") from exc
