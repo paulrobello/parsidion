@@ -185,6 +185,7 @@ class TestNumericTagEndToEnd:
             "---\ntags: [placeholder]\n---\n\n# Legacy\n",
             encoding="utf-8",
         )
+
         # Simulate a legacy parser that coerced a list item to int.
         def legacy_parse(path: Path, vault: Path) -> object:
             return parse_note_record(
