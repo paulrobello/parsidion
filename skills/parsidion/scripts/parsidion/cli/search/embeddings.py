@@ -188,7 +188,9 @@ def _spawn_service(vault: Path, model_name: str) -> None:
         script = _PKG_DIR / "vault_embed_serve.py"
         if not script.exists():
             return
-        idle = int(get_config("embeddings", "service_idle_exit", 600) or 600)
+        idle = int(
+            get_config("embeddings", "service_idle_exit", 600, vault=vault) or 600
+        )
         proc = subprocess.Popen(
             [
                 str(script),
@@ -442,6 +444,7 @@ def _search_embeddings(
         "embeddings",
         "decay_enabled",
         True,
+        vault=vault,
     )
     now = time.time() if decay_enabled else 0.0
     # PRF-103: resolve the decay parameters once per search — previously

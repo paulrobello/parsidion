@@ -60,7 +60,7 @@ _DEFAULT_MIN_MESSAGES_PI = 1
 # default used by the main summarizer.
 
 
-def _get_excluded_agents() -> set[str]:
+def _get_excluded_agents(vault: Path | None = None) -> set[str]:
     """Return the set of agent types to skip, from config or defaults.
 
     Reads ``subagent_stop_hook.excluded_agents`` from config.yaml as a
@@ -70,7 +70,7 @@ def _get_excluded_agents() -> set[str]:
     Returns:
         A set of lowercase agent type strings to exclude.
     """
-    raw = get_config("subagent_stop_hook", "excluded_agents")
+    raw = get_config("subagent_stop_hook", "excluded_agents", vault=vault)
     if raw is None:
         return _DEFAULT_EXCLUDED_AGENTS
     return {s.strip().lower() for s in str(raw).split(",") if s.strip()}
@@ -105,8 +105,13 @@ def main() -> None:
             sys.stdout.write("{}")
             return
 
+        # Resolve vault path from cwd (supports multi-vault) before any config
+        # read so every get_config targets the vault that owns this cwd.
+        cwd = str(input_data.get("cwd", ""))
+        vault_path: Path = resolve_vault(cwd=cwd)
+
         # Respect enabled config (default: true)
-        if not get_config("subagent_stop_hook", "enabled", True):
+        if not get_config("subagent_stop_hook", "enabled", True, vault=vault_path):
             print(f"{_LOG_PREFIX} disabled via config", file=sys.stderr)
             sys.stdout.write("{}")
             return
@@ -115,7 +120,7 @@ def main() -> None:
         agent_type = str(input_data.get("agent_type", "unknown"))
 
         # Skip excluded agent types (vault-explorer, research-agent, etc.)
-        excluded = _get_excluded_agents()
+        excluded = _get_excluded_agents(vault_path)
         if agent_type.lower() in excluded:
             print(
                 f"{_LOG_PREFIX} skipping excluded agent type: {agent_type}",
@@ -126,7 +131,6 @@ def main() -> None:
 
         agent_transcript_str = str(input_data.get("agent_transcript_path", ""))
         agent_id = str(input_data.get("agent_id", ""))
-        cwd = str(input_data.get("cwd", ""))
 
         if not agent_transcript_str:
             print(
@@ -157,9 +161,6 @@ def main() -> None:
             sys.stdout.write("{}")
             return
 
-        # Resolve vault path from cwd (supports multi-vault)
-        vault_path: Path = resolve_vault(cwd=cwd)
-
         ensure_vault_dirs(vault=vault_path)
 
         project: str = get_project_name(cwd) if cwd else "unknown"
@@ -180,7 +181,8 @@ def main() -> None:
             get_config(
                 "subagent_stop_hook",
                 "transcript_tail_bytes",
-                load_typed_config().transcripts.tail_bytes,
+                load_typed_config(vault=vault_path).transcripts.tail_bytes,
+                vault=vault_path,
             )
         )
         # ENH-018: read through the unified byte-bounded reader so a
@@ -192,7 +194,9 @@ def main() -> None:
             agent_transcript,
             tail_lines=10_000_000,
             max_bytes=tail_bytes,
-            max_line_bytes=int(load_typed_config().transcripts.max_line_bytes),
+            max_line_bytes=int(
+                load_typed_config(vault=vault_path).transcripts.max_line_bytes
+            ),
         ).lines
         if not all_lines:
             # ``read_last_n_lines`` swallows OSError and returns []; detect
@@ -214,7 +218,12 @@ def main() -> None:
             else _DEFAULT_MIN_MESSAGES
         )
         min_messages: int = int(
-            get_config("subagent_stop_hook", "min_messages", min_messages_default)
+            get_config(
+                "subagent_stop_hook",
+                "min_messages",
+                min_messages_default,
+                vault=vault_path,
+            )
         )
         if len(assistant_texts) < min_messages:
             print(

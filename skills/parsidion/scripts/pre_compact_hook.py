@@ -414,7 +414,9 @@ def main() -> None:
         lines: int = (
             args.lines
             if args.lines is not None
-            else get_config("pre_compact_hook", "lines", _DEFAULT_LINES)
+            else get_config(
+                "pre_compact_hook", "lines", _DEFAULT_LINES, vault=vault_path
+            )
         )
 
         task_summary: str = "Unknown task"
@@ -434,7 +436,8 @@ def main() -> None:
                     get_config(
                         "pre_compact_hook",
                         "transcript_tail_bytes",
-                        load_typed_config().transcripts.tail_bytes,
+                        load_typed_config(vault=vault_path).transcripts.tail_bytes,
+                        vault=vault_path,
                     )
                 )
                 # ENH-018: unified byte-bounded reader (huge-line safe).

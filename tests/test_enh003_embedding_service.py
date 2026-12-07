@@ -161,7 +161,9 @@ def test_service_active_gate(
 ) -> None:
     orig = cli_embeddings.get_config
 
-    def fake_get(section: str, key: str, default: object = None) -> object:
+    def fake_get(
+        section: str, key: str, default: object = None, vault: object = None
+    ) -> object:
         if section == "embeddings" and key == "service_enabled":
             return enabled
         if section == "search" and key == "backend":
@@ -199,7 +201,9 @@ def test_service_gate_honours_backend_override(
     """
     orig = cli_embeddings.get_config
 
-    def fake_get(section: str, key: str, default: object = None) -> object:
+    def fake_get(
+        section: str, key: str, default: object = None, vault: object = None
+    ) -> object:
         if section == "embeddings" and key == "service_enabled":
             return True
         return orig(section, key, default)

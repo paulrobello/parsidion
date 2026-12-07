@@ -433,14 +433,17 @@ def write_hook_event(
     """
     # OTLP usage telemetry is independent of event_log: one gauge datapoint
     # per hook event, best-effort, no-op unless vault config enables it.
+    vault = vault or resolve_vault()
     try:
         emit_usage_metric(
-            "parsidion_hook_events", 1.0, {"hook": hook, "project": project}
+            "parsidion_hook_events",
+            1.0,
+            {"hook": hook, "project": project},
+            vault=vault,
         )
     except Exception:  # noqa: BLE001 — telemetry must never break a hook
         pass
-    vault = vault or resolve_vault()
-    if not get_config("event_log", "enabled", True):
+    if not get_config("event_log", "enabled", True, vault=vault):
         return
 
     event: dict[str, object] = {
@@ -460,7 +463,7 @@ def write_hook_event(
     # a one-time warning and the vault-relative default is used, so a synced
     # config.yaml cannot redirect hook-log appends and rotation at an
     # arbitrary file.
-    configured_path = get_config("event_log", "path", None)
+    configured_path = get_config("event_log", "path", None, vault=vault)
     if isinstance(configured_path, str) and configured_path.strip():
         global _event_log_path_warned
         candidate = Path(configured_path).expanduser().resolve()
@@ -477,7 +480,9 @@ def write_hook_event(
                 file=sys.stderr,
             )
     max_lines: int = int(
-        get_config("event_log", "max_lines", _HOOK_EVENTS_MAX_LINES_DEFAULT)
+        get_config(
+            "event_log", "max_lines", _HOOK_EVENTS_MAX_LINES_DEFAULT, vault=vault
+        )
     )
 
     try:
@@ -934,7 +939,7 @@ def git_commit_vault(
         True if the commit succeeded, False otherwise.
     """
     vault = vault or resolve_vault()
-    if not get_config("git", "auto_commit", True):
+    if not get_config("git", "auto_commit", True, vault=vault):
         return False
 
     git_marker = vault / ".git"
@@ -1041,7 +1046,7 @@ def git_commit_vault(
 # ---------------------------------------------------------------------------
 
 
-def get_vault_username() -> str:
+def get_vault_username(vault: Path | None = None) -> str:
     """Return the configured vault username for daily note naming.
 
     Reads ``vault.username`` from config.yaml first, then falls back to the
@@ -1056,8 +1061,12 @@ def get_vault_username() -> str:
 
     Used to produce per-user daily note filenames (``DD-{username}.md``) so
     multiple team members can share a vault via git without daily-note conflicts.
+
+    Args:
+        vault: Optional vault path whose config supplies ``vault.username``.
+            Defaults to resolve_vault().
     """
-    username = get_config("vault", "username", "")
+    username = get_config("vault", "username", "", vault=vault)
     if not username:
         username = os.environ.get("USER", os.environ.get("USERNAME", ""))
     username = username.strip()
@@ -1095,7 +1104,7 @@ def today_daily_path(vault: Path | None = None) -> Path:
     vault = vault or resolve_vault()
     today = date.today()
     month_dir = f"{today.year:04d}-{today.month:02d}"
-    day_file = f"{today.day:02d}-{get_vault_username()}.md"
+    day_file = f"{today.day:02d}-{get_vault_username(vault)}.md"
     return vault / "Daily" / month_dir / day_file
 
 

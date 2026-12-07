@@ -34,6 +34,7 @@ import threading
 import time
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
@@ -82,25 +83,31 @@ def parse_otlp_headers(raw: str) -> dict[str, str]:
     return headers
 
 
-def load_otlp_settings() -> OtlpSettings | None:
-    """Read the ``otlp`` config section; None unless enabled AND endpoint set."""
-    if not get_config("otlp", "enabled", False):
+def load_otlp_settings(vault: Path | None = None) -> OtlpSettings | None:
+    """Read the ``otlp`` config section; None unless enabled AND endpoint set.
+
+    ``vault`` selects whose config is read (default: ``resolve_vault()``).
+    """
+    if not get_config("otlp", "enabled", False, vault=vault):
         return None
-    endpoint = str(get_config("otlp", "endpoint", "") or "").strip()
+    endpoint = str(get_config("otlp", "endpoint", "", vault=vault) or "").strip()
     if not endpoint:
         return None
     timeout_s = float(
-        get_config("otlp", "timeout_s", DEFAULT_TIMEOUT_S) or DEFAULT_TIMEOUT_S
+        get_config("otlp", "timeout_s", DEFAULT_TIMEOUT_S, vault=vault)
+        or DEFAULT_TIMEOUT_S
     )
-    wait_s = float(get_config("otlp", "wait_s", DEFAULT_WAIT_S) or DEFAULT_WAIT_S)
+    wait_s = float(
+        get_config("otlp", "wait_s", DEFAULT_WAIT_S, vault=vault) or DEFAULT_WAIT_S
+    )
     service_name = (
         str(
-            get_config("otlp", "service_name", SERVICE_NAME_DEFAULT)
+            get_config("otlp", "service_name", SERVICE_NAME_DEFAULT, vault=vault)
             or SERVICE_NAME_DEFAULT
         ).strip()
         or SERVICE_NAME_DEFAULT
     )
-    headers_raw = str(get_config("otlp", "headers", "") or "")
+    headers_raw = str(get_config("otlp", "headers", "", vault=vault) or "")
     return OtlpSettings(
         endpoint=endpoint,
         headers=parse_otlp_headers(headers_raw),
@@ -183,15 +190,17 @@ def emit_usage_metric(
     attrs: dict[str, str] | None = None,
     *,
     settings: OtlpSettings | None = None,
+    vault: Path | None = None,
 ) -> bool:
     """Fire-and-forget one usage datapoint; True only when delivered.
 
     Never raises. The POST runs on a daemon thread; the caller waits at
     most ``wait_s`` so a healthy network delivers in-process while a wedged
-    one only costs the wait, never a hang. ``settings`` exists for tests.
+    one only costs the wait, never a hang. ``settings`` exists for tests;
+    ``vault`` selects whose ``otlp`` config is read.
     """
     try:
-        resolved = settings if settings is not None else load_otlp_settings()
+        resolved = settings if settings is not None else load_otlp_settings(vault)
         if resolved is None:
             return False
         body = json.dumps(

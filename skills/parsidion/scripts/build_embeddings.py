@@ -659,7 +659,7 @@ def main() -> None:
         # bypassing update_index.py's own enabled check — enforce the config
         # here so a vault with embeddings disabled never rebuilds vectors.
         if not args.force and not vault_config.get_config(
-            "embeddings", "enabled", True
+            "embeddings", "enabled", True, vault=vault_path
         ):
             print(
                 "build_embeddings: embeddings.enabled is false in this vault's "

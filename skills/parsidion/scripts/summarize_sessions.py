@@ -963,6 +963,7 @@ def _prune_dead_letter_retention(vault_path: Path) -> None:
             "summarizer",
             "dead_letter_retention_days",
             _DEAD_LETTER_RETENTION_DAYS,
+            vault=vault_path,
         )
     )
     _pruned_dl = _prune_dead_letters(vault_path, _retention_days)

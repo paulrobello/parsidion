@@ -97,7 +97,7 @@ class TestLoadSettings:
     def test_enabled_without_endpoint_is_off(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def fake_get(section: str, key: str, default: Any) -> Any:
+        def fake_get(section: str, key: str, default: Any, vault: Any = None) -> Any:
             return {"enabled": True, "endpoint": ""}.get(key, default)
 
         monkeypatch.setattr(otlp_metrics, "get_config", fake_get)
@@ -106,7 +106,7 @@ class TestLoadSettings:
     def test_enabled_resolves_full_settings(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def fake_get(section: str, key: str, default: Any) -> Any:
+        def fake_get(section: str, key: str, default: Any, vault: Any = None) -> Any:
             values = {
                 "enabled": True,
                 "endpoint": "https://obs.example/v1/metrics",
@@ -181,7 +181,7 @@ class TestEmit:
         # otherwise POST this "m" datapoint to the real collector — the test
         # named "no_network" must never read real config nor emit traffic.
         monkeypatch.setattr(
-            "parsidion.core.otlp_metrics.load_otlp_settings", lambda: None
+            "parsidion.core.otlp_metrics.load_otlp_settings", lambda *a, **k: None
         )
         assert emit_usage_metric("m", settings=None) is False
 
@@ -214,7 +214,9 @@ class TestHookEventIntegration:
 
         captured: list[tuple[str, float, dict[str, str]]] = []
 
-        def fake_emit(name: str, value: float, attrs: dict[str, str]) -> bool:
+        def fake_emit(
+            name: str, value: float, attrs: dict[str, str], **kwargs: object
+        ) -> bool:
             captured.append((name, value, attrs))
             return True
 

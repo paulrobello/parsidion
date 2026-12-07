@@ -420,7 +420,7 @@ def find_related_by_semantic(
         items = vault_search.search(
             query=query,
             top=max_links + 1,
-            min_score=get_config("embeddings", "min_score", 0.45),
+            min_score=get_config("embeddings", "min_score", 0.45, vault=vault),
             vault=vault,
         )
     except Exception:  # noqa: BLE001
