@@ -87,6 +87,11 @@ export interface NamedVault {
  * Returns the path to the vaults.yaml config file.
  * Follows XDG Base Directory specification. Used to stat the file for cache
  * invalidation; the resolution itself is delegated to Python.
+ *
+ * This must stay synchronous (it feeds `invalidateIfStale()` before any
+ * subprocess runs), so it cannot read Python's answer and duplicates
+ * `get_vaults_config_path()`. A parity test compares it with the `config_path`
+ * field of `vault_resolve.py --list` (ARC-308); change both together.
  */
 export function getVaultsConfigPath(): string {
   const xdg = process.env.XDG_CONFIG_HOME

@@ -10,7 +10,7 @@ exactly one implementation (was QA-012 / ARC-007 / SEC-P001).
 Usage::
 
     vault_resolve.py [NAME]   # resolved vault path for NAME (or the default)
-    vault_resolve.py --list    # {"default","named":[{"name","path"},...]} JSON
+    vault_resolve.py --list    # {"default","config_path","named":[{"name","path"},...]} JSON
 
 Exit codes:
     0  success (path on stdout, or JSON for ``--list``)
@@ -31,6 +31,7 @@ import sys
 # own directory without any install step.
 from parsidion.core.vault_path import (
     VaultConfigError,
+    get_vaults_config_path,
     list_named_vaults,
     resolve_vault_server,
 )
@@ -40,6 +41,7 @@ def _emit_list() -> int:
     named = list_named_vaults()
     payload = {
         "default": str(resolve_vault_server(None)),
+        "config_path": str(get_vaults_config_path()),
         "named": [{"name": name, "path": str(path)} for name, path in named.items()],
     }
     json.dump(payload, sys.stdout)
@@ -61,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--list",
         action="store_true",
-        help='Emit {"default","named":[...]} JSON and exit.',
+        help='Emit {"default","config_path","named":[...]} JSON and exit.',
     )
     args = parser.parse_args(argv)
 

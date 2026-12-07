@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from installer import vault as installer_vault
+from parsidion.core.vault_path import default_vault_root
 
 
 def _setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str) -> Path:
@@ -111,7 +112,7 @@ def test_validate_default_vault_install_is_silent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _setup(tmp_path, monkeypatch, "")
-    default = installer_vault._default_vault_path()
+    default = default_vault_root()
 
     assert installer_vault.validate_installed_vault(default, None) is True
     assert capsys.readouterr().out == ""

@@ -1,6 +1,6 @@
 """ARC-205: installer/core default-vault-path parity gate.
 
-``installer.vault._default_vault_path`` and
+``installer.paths._default_vault_path`` and
 ``parsidion.core.vault_path.default_vault_root`` are two implementations of
 the same rule: default to ``~/ParsidionVault`` unless only the legacy
 ``~/ClaudeVault`` exists. This suite runs both over the same input matrix and
@@ -32,7 +32,7 @@ _SCRIPTS_DIR = str(_REPO_ROOT / "skills" / "parsidion" / "scripts")
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from installer.vault import _default_vault_path  # noqa: E402
+from installer.paths import _default_vault_path  # noqa: E402
 from parsidion.core.vault_path import default_vault_root  # noqa: E402
 
 RESOLVER_ENV_CHANNELS = ("VAULT_ROOT", "CLAUDE_VAULT")

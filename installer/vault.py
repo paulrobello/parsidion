@@ -28,6 +28,7 @@ from installer.ui import _err, _ok, _print, _step, _warn
 # scripts dir is on sys.path via installer/__init__.py (ENH-006 pattern).
 from parsidion.core.vault_path import (
     VaultConfigError,
+    default_vault_root,
     get_vaults_config_path,
     resolve_vault,
     read_vaults_yaml,
@@ -642,7 +643,7 @@ def record_installed_vault(
     # Avoid touching the file for the default-vault install: the resolver's
     # branch 4 already finds ~/ParsidionVault and writing a `default:` for
     # it would just add noise.
-    if vault_root == _default_vault_path():
+    if vault_root == default_vault_root():
         return
 
     config_path = get_vaults_config_path()
@@ -708,7 +709,7 @@ def validate_installed_vault(vault_root: Path, name: str | None = None) -> bool:
     """
     # record_installed_vault registers nothing for the default vault, so there
     # is no name to validate.
-    if vault_root == _default_vault_path():
+    if vault_root == default_vault_root():
         return True
     vault_name = name or vault_root.name or "custom"
     resolve_vault.cache_clear()  # type: ignore[attr-defined]  # vaults.yaml just changed
@@ -728,21 +729,6 @@ def validate_installed_vault(vault_root: Path, name: str | None = None) -> bool:
         return False
     _ok(f"Vault name '{vault_name}' resolves to {vault_root}")
     return True
-
-
-def _default_vault_path() -> Path:
-    """Return the default vault root, mirroring ``parsidion.core.vault_path.default_vault_root``.
-
-    Local copy (rather than importing vault_path) so the installer keeps its
-    stdlib-only constraint — vault_path imports fine standalone, but the
-    installer layering rule is to depend only on installer.colors/paths/ui.
-    """
-    root = Path.home()
-    current = root / DEFAULT_VAULT_NAME
-    legacy = root / LEGACY_DEFAULT_VAULT_NAME
-    if legacy.exists() and not current.exists():
-        return legacy
-    return current
 
 
 # ---------------------------------------------------------------------------

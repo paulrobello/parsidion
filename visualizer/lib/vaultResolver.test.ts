@@ -344,6 +344,41 @@ describe('ARC-016 / QA-004 — vaultResolver.ts path-traversal defense', () => {
   })
 
   // -------------------------------------------------------------------------
+  // ARC-308: the synchronous TS getVaultsConfigPath() duplicates Python's
+  // get_vaults_config_path(); both must agree with vault_resolve.py --list.
+  // -------------------------------------------------------------------------
+  describe('getVaultsConfigPath parity with vault_resolve.py --list config_path', () => {
+    async function pythonConfigPath(): Promise<string> {
+      const res = spawnSync(
+        'uv',
+        ['run', '--no-project', path.join(REAL_SCRIPTS_DIR, 'vault_resolve.py'), '--list'],
+        { encoding: 'utf-8', env: process.env, timeout: 60_000 },
+      )
+      expect(res.status).toBe(0)
+      return (JSON.parse(res.stdout) as { config_path: string }).config_path
+    }
+
+    it.skipIf(!uvAvailable)(
+      'agrees under XDG_CONFIG_HOME',
+      async () => {
+        process.env.XDG_CONFIG_HOME = path.join(tmpHome, 'xdg')
+        expect(getVaultsConfigPath()).toBe(await pythonConfigPath())
+      },
+      60000,
+    )
+
+    it.skipIf(!uvAvailable)(
+      'agrees on the legacy parsidion-cc fallback',
+      async () => {
+        fs.mkdirSync(path.join(tmpHome, '.config', 'parsidion-cc'), { recursive: true })
+        delete process.env.XDG_CONFIG_HOME
+        expect(getVaultsConfigPath()).toBe(await pythonConfigPath())
+      },
+      60000,
+    )
+  })
+
+  // -------------------------------------------------------------------------
   // Case 6: realpathAllowingMissing
   // -------------------------------------------------------------------------
   describe('guardPath — not-yet-created note inside the vault', () => {
