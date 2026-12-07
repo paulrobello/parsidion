@@ -26,6 +26,7 @@ SCRIPTS_DIR = (
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import parsidion.doctor._state as doctor_state  # noqa: E402
 import vault_doctor  # noqa: E402
 
 
@@ -54,7 +55,7 @@ def tmp_vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture()
 def patch_vault(tmp_vault: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point vault_doctor at the temp vault (mirrors the existing test fixtures)."""
-    monkeypatch.setattr(vault_doctor, "_vault_path", tmp_vault)
+    monkeypatch.setattr(doctor_state, "_vault_path", tmp_vault)
     # SEC-P001: also point CLAUDE_VAULT at the temp vault so resolve_vault()
     # inside doctor subroutines returns the test vault.
     monkeypatch.setenv("CLAUDE_VAULT", str(tmp_vault))
@@ -198,7 +199,7 @@ class TestScanExecuteAppliesPythonOnlyFixes:
         # Patch the module-level _vault_path so _rel(note_path) inside
         # _repair_one resolves against the temp vault (mirrors the existing
         # test_vault_doctor.py / test_vault_doctor_fixes.py pattern).
-        monkeypatch.setattr(vault_doctor, "_vault_path", tmp_vault)
+        monkeypatch.setattr(doctor_state, "_vault_path", tmp_vault)
         monkeypatch.setattr(
             vault_doctor.ai_backend, "run_ai_prompt", lambda *a, **kw: None
         )
@@ -258,7 +259,7 @@ class TestScanExecuteAppliesPythonOnlyFixes:
             encoding="utf-8",
         )
         messages: list[str] = []
-        monkeypatch.setattr(vault_doctor, "_vault_path", tmp_vault)
+        monkeypatch.setattr(doctor_state, "_vault_path", tmp_vault)
         monkeypatch.setattr(
             vault_doctor.ai_backend, "run_ai_prompt", lambda *a, **kw: None
         )
@@ -333,7 +334,7 @@ class TestScanExecuteAppliesPythonOnlyFixes:
         monkeypatch.setattr(
             vault_doctor.subprocess, "run", lambda *a, **kw: _Completed()
         )
-        monkeypatch.setattr(vault_doctor, "_vault_path", tmp_vault)
+        monkeypatch.setattr(doctor_state, "_vault_path", tmp_vault)
         monkeypatch.setattr(
             vault_doctor.ai_backend, "run_ai_prompt", lambda *a, **kw: None
         )
@@ -384,7 +385,7 @@ class TestScanExecuteAppliesPythonOnlyFixes:
             "body\n",
             encoding="utf-8",
         )
-        monkeypatch.setattr(vault_doctor, "_vault_path", tmp_vault)
+        monkeypatch.setattr(doctor_state, "_vault_path", tmp_vault)
         monkeypatch.setattr(
             vault_doctor.ai_backend, "run_ai_prompt", lambda *a, **kw: None
         )
@@ -657,7 +658,7 @@ class TestDeterministicFrontmatterPrePass:
     """
 
     def _run(self, tmp_vault: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
-        monkeypatch.setattr(vault_doctor, "_vault_path", tmp_vault)
+        monkeypatch.setattr(doctor_state, "_vault_path", tmp_vault)
         monkeypatch.setattr(vault_doctor, "_run_reindex", lambda *a, **kw: None)
         state: dict = {"last_run": None, "notes": {}}
         vault_doctor.run_scan_and_repair(
@@ -906,7 +907,7 @@ class TestInScanPrefixClusterGuards:
             _cluster_note(tmp_vault, f"Debugging/zephyr-{s}.md", "[[other-note]]")
             for s in ("aa", "bb", "cc")
         ]
-        monkeypatch.setattr(vault_doctor, "_vault_path", tmp_vault)
+        monkeypatch.setattr(doctor_state, "_vault_path", tmp_vault)
         monkeypatch.setattr(
             vault_doctor.ai_backend,
             "run_ai_prompt_with_cause",
@@ -948,7 +949,7 @@ class TestInScanPrefixClusterGuards:
         monkeypatch.setattr(
             orch, "_filter_clusters_with_claude", lambda clusters, **kw: clusters
         )
-        monkeypatch.setattr(vault_doctor, "_vault_path", tmp_vault)
+        monkeypatch.setattr(doctor_state, "_vault_path", tmp_vault)
         monkeypatch.setattr(
             vault_doctor.ai_backend, "run_ai_prompt", lambda *a, **kw: None
         )

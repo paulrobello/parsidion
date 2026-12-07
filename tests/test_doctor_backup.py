@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+import parsidion.doctor._state as doctor_state
 import vault_doctor
 import parsidion.core.vault_fs as vault_fs
 
@@ -26,7 +27,7 @@ import parsidion.core.vault_fs as vault_fs
 @pytest.fixture(autouse=True)
 def _patch_vault(tmp_vault: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Wire resolve_vault() to a fresh tmp dir and point vault_doctor there."""
-    monkeypatch.setattr(vault_doctor, "_vault_path", tmp_vault)
+    monkeypatch.setattr(doctor_state, "_vault_path", tmp_vault)
 
 
 @pytest.fixture(autouse=True)

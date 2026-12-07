@@ -81,7 +81,7 @@ import parsidion.core.vault_links as vault_links  # re-exported for test monkeyp
 
 # ---------------------------------------------------------------------------
 # Constants, data model, and shared state live in parsidion.doctor._state so the
-# submodules and this shim share one ``_vault_path`` / ``_backed_up_this_run``
+# submodules and this shim share one ``_backed_up_this_run``
 # object.  Re-exported here so existing ``vault_doctor.X`` attribute access
 # (including test ``monkeypatch.setattr``) keeps working byte-for-byte.
 # See doctor/_state.py for the test-patch compatibility contract.
@@ -103,8 +103,6 @@ from parsidion.doctor._state import (  # re-exports
     _backed_up_this_run,
     _get_state_file,
     _rel,
-    _resolve_shim_vault_path,
-    _vault_path,
     _write_json_atomic,
     is_process_running,
     load_state,

@@ -348,9 +348,9 @@ def main() -> None:
         return
 
     # Resolve vault path.  Mutates the module-level _vault_path in parsidion.doctor._state
-    # (re-exported here) so submodules that consult it via _active_vault() see
-    # the resolved value, and so tests that patch vault_doctor._vault_path
-    # observe a single source of truth.
+    # so submodules that consult it via _active_vault() see the resolved
+    # value. Kept as a module global (ARC-304 decision: threading a context
+    # through every doctor call site was judged too large a change).
     import parsidion.doctor._state as _state
 
     try:
@@ -360,16 +360,12 @@ def main() -> None:
     except VaultConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(2)
-    # Mirror onto this shim too: main()'s callers read vault_doctor._vault_path.
-    globals()["_vault_path"] = _state._vault_path
     vault_hooks.apply_configured_env_defaults(vault=_state._vault_path)
 
     # ARC-001: enter the explicit-vault scope — argument-less resolve_vault()
     # calls in helper code land on the resolved vault without patching the
     # module global (branch 4 of resolve_vault reads that patch only to
-    # warn). The scope flushes the config cache on both boundaries. The
-    # doctor's own _state._vault_path mechanism (tests patch
-    # vault_doctor._vault_path) stays as-is.
+    # warn). The scope flushes the config cache on both boundaries.
     with active_vault_scope(_state._vault_path):
         # Load persistent state
         state = (

@@ -7,11 +7,12 @@ copy per submodule).
 
 Test compatibility — two ``monkeypatch`` patterns must keep working:
 
-* ``monkeypatch.setattr(vault_doctor, "_vault_path", tmp_vault)`` — three test
-  files do this.  The patch sets an attribute on the *shim's* ``__dict__``.
-  ``_active_vault()`` and ``_rel()`` therefore read ``_vault_path`` dynamically
-  via ``sys.modules["vault_doctor"].__dict__`` first, then fall back to this
-  module's own binding, then to ``vault_path``.
+* The active vault is the module global ``_state._vault_path``, set once by
+  ``doctor.cli.main``. Tests set it with
+  ``monkeypatch.setattr(parsidion.doctor._state, "_vault_path", tmp_vault)``.
+  ``_active_vault()`` and ``_rel()`` read only this module's binding, then fall
+  back to ``resolve_vault()``; they never look up another module via
+  ``sys.modules`` (ARC-304), so behavior does not depend on import order.
 * ``monkeypatch.setattr(vault_doctor.shutil, "copy2", boom)`` (and the
   ``subprocess`` / ``ai_backend`` equivalents) — these mutate the shared
   module objects, so any submodule that does ``import shutil`` sees the patch.
@@ -137,41 +138,20 @@ class Issue:
 # "needs_review" — timed out on retry; skip and flag for user intervention
 # "skipped"      — only non-repairable issues; skip indefinitely (manual fix needed)
 
-# Module-level vault path, set by main() after argument parsing.
-# Tests patch this via monkeypatch.setattr(vault_doctor, "_vault_path", ...)
-# so this name MUST remain importable from the vault_doctor shim.
+# Module-level vault path, set by main() after argument parsing. Tests patch
+# it on this module (``monkeypatch.setattr(_state, "_vault_path", ...)``).
 _vault_path: Path | None = None
-
-
-def _resolve_shim_vault_path() -> Path | None:
-    """Return ``_vault_path`` as seen on the ``vault_doctor`` shim, if set there.
-
-    Tests do ``monkeypatch.setattr(vault_doctor, "_vault_path", ...)`` which
-    writes to ``vault_doctor.__dict__`` directly.  That binding is *separate*
-    from this module's ``_vault_path`` global, so ``_active_vault()`` and
-    ``_rel()`` consult the shim first to honour the patch.
-    """
-    shim = sys.modules.get("vault_doctor")
-    if shim is None:
-        return None
-    vp = shim.__dict__.get("_vault_path")
-    if vp is None:
-        return None
-    return vp  # type: ignore[no-any-return]
 
 
 def _active_vault() -> Path:
     """Return the currently active vault root.
 
     Single resolution point: prefers the module-level ``_vault_path`` set by
-    ``main()`` (or by tests via monkeypatch on the vault_doctor shim), falling
+    ``main()`` (or by tests via monkeypatch on this module), falling
     back to ``resolve_vault()`` (which honors the entry point's
     ``active_vault_scope`` and the CLAUDE_VAULT env pin). Replaces the earlier
     fallback chain that ended in the deprecated mutable ``VAULT_ROOT`` global.
     """
-    shim_vp = _resolve_shim_vault_path()
-    if shim_vp is not None:
-        return shim_vp
     if _vault_path is not None:
         return _vault_path
     return resolve_vault()
@@ -187,15 +167,11 @@ def _rel(path: Path, vault_path: Path | None = None) -> str:
 
     Args:
         path: Absolute note path.
-        vault_path: Explicit vault root. Falls back to the shim's
-            ``_vault_path`` (so test monkeypatches apply), then this module's
+        vault_path: Explicit vault root. Falls back to this module's
             ``_vault_path``, then ``parsidion.vault_path.resolve_vault()``.
     """
     if vault_path is not None:
         return str(path.relative_to(vault_path))
-    shim_vp = _resolve_shim_vault_path()
-    if shim_vp is not None:
-        return str(path.relative_to(shim_vp))
     if _vault_path is not None:
         return str(path.relative_to(_vault_path))
     return str(path.relative_to(resolve_vault()))
