@@ -474,7 +474,7 @@ settings, or the vault.*
 <!-- No Critical architecture issues. ARC-302 and ARC-303 are promoted because they block QA work. -->
 | ID | Title | File(s) | Severity | Blocks |
 |----|-------|---------|----------|--------|
-| ARC-302 | Single note_index writer; maintain note_variants on full rebuild | `skills/parsidion/scripts/update_index.py`, `skills/parsidion/scripts/parsidion/cli/index/db.py`, `skills/parsidion/scripts/parsidion/core/note_index.py`, `tests/test_incremental_note_index.py`, `tests/test_stdlib_only.py` | High | QA-304, QA-309 |
+| ARC-302 | Single note_index writer; maintain note_variants on full rebuild | `skills/parsidion/scripts/update_index.py`, `cli/index/db.py` (deleted by this fix), `skills/parsidion/scripts/parsidion/core/note_index.py`, `tests/test_incremental_note_index.py`, `tests/test_stdlib_only.py` | High | QA-304, QA-309 |
 | ARC-303 | Writer CLIs fail closed on rejected vault override | `skills/parsidion/scripts/parsidion/core/vault_path.py` + writer entry points | High | QA-302 |
 
 #### Phase 3 — Parallel Execution

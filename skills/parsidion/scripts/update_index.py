@@ -108,7 +108,7 @@ from parsidion.cli.index._common import (  # re-exports
     STALE_DAYS,
     SUMMARY_MAX_CHARS,
 )
-from parsidion.cli.index.db import _write_note_index_to_db  # re-export
+from parsidion.core.note_index import _write_note_index_to_db  # re-export
 from parsidion.cli.index.graph import (  # re-exports
     _find_build_graph_script,
     _rebuild_graph,

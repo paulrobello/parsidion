@@ -463,9 +463,8 @@ def _write_note_index_to_db(
     """Write per-note metadata rows to the note_index table in embeddings.db.
 
     No-op if the DB file does not exist. Errors are printed to stderr so DB
-    failures are visible without crashing the indexer. Hoisted from
-    ``cli.index.db`` so the core incremental fallback can run the full write
-    without reaching into the CLI package.
+    failures are visible without crashing the indexer. This is the single
+    writer used by both the full and incremental paths.
 
     Args:
         db_rows: List of NoteEntry records to upsert into note_index.
@@ -481,8 +480,9 @@ def _write_note_index_to_db(
     if not db_path.exists():
         return True
 
-    conn = sqlite3.connect(str(db_path))
+    conn: sqlite3.Connection | None = None
     try:
+        conn = sqlite3.connect(str(db_path))
         conn.execute("PRAGMA journal_mode=WAL")
         ensure_note_index_schema(conn)
         ensure_note_variants_schema(conn)
@@ -554,8 +554,17 @@ def _write_note_index_to_db(
             conn.executemany("DELETE FROM note_index WHERE stem = ?", stale)
 
         conn.commit()
+    except sqlite3.Error as exc:
+        print(f"update_index DB error: {exc}", file=sys.stderr)
+        if conn is not None:
+            try:
+                conn.rollback()
+            except sqlite3.Error:
+                pass
+        return False
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
     return True
 
 

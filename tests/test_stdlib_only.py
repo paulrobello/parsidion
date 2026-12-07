@@ -168,7 +168,6 @@ _ENFORCEMENT_SCOPE = [
     "parsidion.cli.index._common",
     "parsidion.cli.index.build",
     "parsidion.cli.index.cli",
-    "parsidion.cli.index.db",
     "parsidion.cli.index.graph",
     "parsidion.cli.index.models",
     "parsidion.cli.index.parse",

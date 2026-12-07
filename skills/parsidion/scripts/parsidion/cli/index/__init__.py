@@ -20,7 +20,6 @@ Submodule layout:
     build      — _compute_incoming_link_counts, _build_note_db_rows,
                  build_index (two-pass index assembly).
     render     — build_tags_md, build_manifests (Markdown emission).
-    db         — _write_note_index_to_db (note_index table upsert).
     graph      — _find_build_graph_script, _rebuild_graph
                  (post-index ``build_graph.py`` invocation).
     cli        — _parse_args (argparse parser; ``main`` stays in the shim).

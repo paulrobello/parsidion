@@ -228,12 +228,23 @@ def _snapshot(vault: Path) -> list[tuple]:
         " confidence, mtime, related, is_stale, incoming_links, date,"
         " prompt_version, incoming_stems, status FROM note_index ORDER BY stem"
     ).fetchall()
+    try:
+        variants = sorted(
+            conn.execute("SELECT path, stem FROM note_variants").fetchall()
+        )
+    except sqlite3.OperationalError:
+        variants = []
     conn.close()
     out = []
     for r in rows:
         r = list(r)
         r[1] = Path(r[1]).relative_to(vault).as_posix()
         out.append(tuple(r))
+    out.append(
+        tuple(
+            (Path(path).relative_to(vault).as_posix(), stem) for path, stem in variants
+        )
+    )
     return out
 
 
@@ -609,6 +620,45 @@ def test_dup_stem_edit_of_loser_matches_full_rebuild(tmp_path: Path) -> None:
         os.utime(loser, (1, 1_700_000_900.0))
     assert _apply(inc) == 1
     assert _snapshot(inc) == _full_rebuild_snapshot(full)
+
+
+def test_full_rebuild_prunes_note_variants_of_deleted_loser(
+    tmp_vault: Path, monkeypatch
+) -> None:
+    """``update_index --full`` must maintain note_variants like the incremental path."""
+    import update_index as ui
+
+    _note(tmp_vault, "Patterns/foo.md", _fm([], "foo in Patterns"))
+    _note(tmp_vault, "Research/foo.md", _fm([], "foo in Research"))
+    _apply(tmp_vault)
+    conn = _open(tmp_vault)
+    before = [r[0] for r in conn.execute("SELECT path FROM note_variants")]
+    conn.close()
+    assert len(before) == 1  # the non-winner of the duplicate stem
+    loser = Path(before[0])
+
+    loser.unlink()
+    monkeypatch.setenv("PARSIDION_STATIC_ONLY", "1")
+    monkeypatch.setattr(ui, "_rebuild_graph", lambda *a, **k: True)
+    monkeypatch.setattr(
+        sys, "argv", ["update_index.py", "--full", "--vault", str(tmp_vault)]
+    )
+    ui.main()
+
+    conn = _open(tmp_vault)
+    rows = conn.execute("SELECT path FROM note_variants").fetchall()
+    conn.close()
+    assert rows == []
+    snap_full = _snapshot(tmp_vault)
+    assert _apply(tmp_vault) == 0
+    assert _snapshot(tmp_vault) == snap_full
+
+
+def test_write_note_index_returns_false_on_sqlite_error(tmp_path: Path) -> None:
+    from parsidion.core.note_index import _write_note_index_to_db
+
+    (tmp_path / "embeddings.db").write_bytes(b"not a sqlite database" * 50)
+    assert _write_note_index_to_db([], set(), vault=tmp_path) is False
 
 
 def test_failed_full_write_does_not_reseed_index_state(
