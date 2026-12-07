@@ -75,6 +75,12 @@ _ENFORCEMENT_SCOPE = [
     # note_index + the walk/policy surface; all three share the gate.
     "parsidion.core.frontmatter",
     "parsidion.core.note_index",
+    "parsidion.core.note_index.rows",
+    "parsidion.core.note_index.schema",
+    "parsidion.core.note_index.state",
+    "parsidion.core.note_index.incremental",
+    "parsidion.core.note_index.query",
+    "parsidion.core.note_index.snapshot",
     "parsidion.core.vault_index",
     "parsidion.core.rule_triggers",
     "parsidion.core.vault_hooks",

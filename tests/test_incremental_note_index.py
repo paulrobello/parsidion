@@ -347,10 +347,12 @@ def test_missing_index_state_falls_back_to_full(tmp_path: Path) -> None:
 
 
 def test_exclude_dirs_change_falls_back(tmp_path: Path, monkeypatch) -> None:
-    import parsidion.core.note_index as ni
+    import parsidion.core.note_index.state as ni_state
 
     _base_vault(tmp_path)
-    monkeypatch.setattr(ni, "EXCLUDE_DIRS", set(ni.EXCLUDE_DIRS) | {"Patterns"})
+    monkeypatch.setattr(
+        ni_state, "EXCLUDE_DIRS", set(ni_state.EXCLUDE_DIRS) | {"Patterns"}
+    )
     res = _apply_result(tmp_path)
     assert res.fallback_reason == "exclude_dirs_changed"
     # reseeded under the new marker: next run is incremental again
@@ -664,7 +666,7 @@ def test_write_note_index_returns_false_on_sqlite_error(tmp_path: Path) -> None:
 def test_failed_full_write_does_not_reseed_index_state(
     tmp_path: Path, monkeypatch
 ) -> None:
-    import parsidion.core.note_index as note_index_module
+    import parsidion.core.note_index.incremental as note_index_module
 
     _base_vault(tmp_path)
     conn = _open(tmp_path)
