@@ -213,7 +213,7 @@ def main() -> None:
         ),
         vault=vault,
     )
-    _rebuild_index()
+    _rebuild_index(vault)
     print("done.")
 
 

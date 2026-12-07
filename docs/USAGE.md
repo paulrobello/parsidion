@@ -1,6 +1,6 @@
 # Vault CLI Reference
 
-Complete command-line reference for the Parsidion vault tooling: search, scaffold, analytics, review, export, merge, conflicts, note retirement, summarizer, doctor, and the graph/color coverage utilities. Global commands (`vault-search`, `vault-new`, `vault-stats`, `vault-review`, `vault-export`, `vault-merge`, `vault-conflicts`, `vault-supersede`) require `uv run install.py --install-tools` (or `uv tool install --editable ".[tools]"` from the repo root). Without it, invoke the underlying script via `uv run --no-project ~/.claude/skills/parsidion/scripts/parsidion/<name>.py`.
+Complete command-line reference for the Parsidion vault tooling: search, scaffold, analytics, review, export, merge, conflicts, note retirement, rule review, summarizer, doctor, and the graph/color coverage utilities. Global commands (`vault-search`, `vault-new`, `vault-stats`, `vault-review`, `vault-export`, `vault-merge`, `vault-conflicts`, `vault-supersede`, `vault-rules`) require `uv run install.py --install-tools` (or `uv tool install --editable ".[tools]"` from the repo root). Without it, invoke the underlying script via `uv run --no-project ~/.claude/skills/parsidion/scripts/parsidion/<name>.py`.
 
 ## Table of Contents
 
@@ -14,6 +14,7 @@ Complete command-line reference for the Parsidion vault tooling: search, scaffol
 - [Merge near-duplicate notes](#merge-near-duplicate-notes)
 - [Detect and resolve conflicting notes](#detect-and-resolve-conflicting-notes)
 - [Retire or restore a note](#retire-or-restore-a-note)
+- [Review rule notes](#review-rule-notes)
 - [Summarize queued sessions](#summarize-queued-sessions)
 - [Run vault doctor](#run-vault-doctor)
 - [Run trigger eval](#run-trigger-eval)
@@ -198,6 +199,35 @@ vault-supersede old-note replacement-note --reason "..." --execute
 # Un-retire: remove the supersession fields and the body line
 vault-supersede old-note --revert --execute
 # Other flags: --vault/-V PATH|NAME
+```
+
+## Review rule notes
+
+Rule notes (`type: rule`) are injected into agent context without a relevance gate, so AI-written rules (a `session_id` without `provenance: explicit`) stay inert until a human approves them. `vault-rules` is the review surface. `list` and `match` read the same discovery and matcher the hooks use. `approve`, `demote` and `retire` are previews unless `--execute` is given, and an applied change is committed to the vault and the index rebuilt.
+
+```bash
+# Every rule with status (active | inert-unreviewed | inert-no-triggers | superseded),
+# origin (human | ai:<session_id[:8]>), triggers and mtime; `list` is the default
+vault-rules list
+vault-rules list --json
+
+# Which active rules would fire for a prompt or a file path
+vault-rules match "run make checkall"
+vault-rules match --path src/app.py
+
+# Frontmatter plus the first 40 body lines
+vault-rules show some-rule
+
+# Approve an AI-written rule (sets provenance: explicit, appends an approval line)
+vault-rules approve some-rule            # preview diff
+vault-rules approve some-rule --execute
+
+# Turn a rule into another note type (drops triggers, moves it to that type's folder)
+vault-rules demote some-rule --to pattern --execute
+
+# Retire a rule through the supersession contract
+vault-rules retire some-rule replacement-note --reason "..." --execute
+# Other flags: --vault/-V PATH|NAME, --json (list/match)
 ```
 
 ## Summarize queued sessions

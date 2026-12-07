@@ -13,13 +13,15 @@ import sys
 from pathlib import Path
 
 
-def _rebuild_index() -> None:
+def _rebuild_index(vault: Path | None = None) -> None:
     """Run update_index.py to rebuild the vault index after a merge.
 
     Locates ``update_index.py`` either alongside this module (editable
     checkout) or under the installed ``~/.claude/skills/parsidion/scripts``
     path, then invokes it under ``uv run`` with a 300 s timeout that matches
     the bound ``update_index.py`` itself applies to its graph-rebuild child.
+    When *vault* is given it is passed as ``--vault`` so the rebuild targets
+    that vault instead of the resolved default.
     Best-effort: every failure mode logs a warning and returns so a stuck
     or absent indexer never aborts an already-completed merge.
     """
@@ -47,7 +49,8 @@ def _rebuild_index() -> None:
         # flow and leaves the vault with stale manifests. 300 s matches the
         # bound update_index.py applies to its own graph-rebuild child.
         subprocess.run(
-            ["uv", "run", str(index_script)],
+            ["uv", "run", str(index_script)]
+            + (["--vault", str(vault)] if vault is not None else []),
             check=True,
             capture_output=True,
             text=True,

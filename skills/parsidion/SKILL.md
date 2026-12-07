@@ -291,6 +291,7 @@ Deeper operational detail lives in `references/`, read when the topic comes up:
 | `references/temporal-search.md` | temporal `vault-search`: "changed since <date>", "as of <date>" |
 | `references/vault-conflicts.md` | finding/resolving contradictions between notes (`vault-conflicts`) |
 | `references/vault-merge.md` | merging near-duplicates, batch dedup (`vault-merge`) |
+| (none; run `vault-rules --help`) | reviewing, approving, demoting or retiring `type: rule` notes (`vault-rules`) |
 | `references/vault-doctor.md` | scan/repair structural issues, per-rule selection, state tracking |
 | `references/configuration.md` | `config.yaml` sections, AI backend settings, programmatic access |
 | `references/manual-usage.md` | creating, searching, linking, updating notes; agent triggers |

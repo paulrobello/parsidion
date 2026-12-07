@@ -96,8 +96,8 @@ uv run install.py --dry-run
 # Migrate a legacy default vault from ~/ClaudeVault to ~/ParsidionVault
 uv run install.py --migrate-vault --yes
 
-# Also install the eight vault CLI tools as global commands
-# (vault-search, vault-new, vault-stats, vault-review, vault-export, vault-merge, vault-conflicts, vault-supersede)
+# Also install the nine vault CLI tools as global commands
+# (vault-search, vault-new, vault-stats, vault-review, vault-export, vault-merge, vault-conflicts, vault-supersede, vault-rules)
 uv run install.py --force --yes --install-tools
 
 # Schedule nightly auto-summarization (launchd on macOS, cron on Linux)
@@ -148,7 +148,7 @@ uv run install.py disconnect omp      # remove the omp extension only
 | `--skip-agent` | Do not install any agents |
 | `--enable-ai` | Enable AI-powered note selection: writes `ai_model` to `config.yaml` and uses the configured prompt AI backend (SessionStart timeout is 60 s for every install regardless) |
 | `--enable-embeddings` | Enable semantic search embeddings: writes `embeddings.enabled = true` to `config.yaml` |
-| `--install-tools` | Install `vault-search`, `vault-new`, `vault-stats`, `vault-review`, `vault-export`, `vault-merge`, `vault-conflicts`, and `vault-supersede` as global CLI commands via `uv tool install` |
+| `--install-tools` | Install `vault-search`, `vault-new`, `vault-stats`, `vault-review`, `vault-export`, `vault-merge`, `vault-conflicts`, `vault-supersede`, and `vault-rules` as global CLI commands via `uv tool install` |
 | `--schedule-summarizer` | Generate a launchd plist (macOS) or cron job (Linux) for nightly auto-summarization |
 | `--summarizer-hour N` | Hour (0-23) for the scheduled summarizer job (default: 3) |
 | `--rebuild-graph` | Add `--rebuild-graph` to the scheduled command so `graph.json` is regenerated each night (default: on; use with `--schedule-summarizer`) |
@@ -190,7 +190,7 @@ Antigravity runtime hooks are separate from prompt AI backend selection. `--runt
 
 During interactive installation, the installer prompts for three optional features:
 
-1. **"Install CLI tools?"** (default: yes) — runs `uv tool install --editable ".[tools]"` to register `vault-search`, `vault-new`, `vault-stats`, `vault-review`, `vault-export`, `vault-merge`, `vault-conflicts`, and `vault-supersede` as global commands. Use `--install-tools` to enable this non-interactively (e.g. with `--yes`).
+1. **"Install CLI tools?"** (default: yes) — runs `uv tool install --editable ".[tools]"` to register `vault-search`, `vault-new`, `vault-stats`, `vault-review`, `vault-export`, `vault-merge`, `vault-conflicts`, `vault-supersede`, and `vault-rules` as global commands. Use `--install-tools` to enable this non-interactively (e.g. with `--yes`).
 2. **"Enable AI-powered note selection?"** (default: yes) — writes `ai_model` to `config.yaml`, enabling the configured prompt AI backend to intelligently select relevant vault notes at session start. Use `--enable-ai` to enable this non-interactively (e.g. with `--yes`). The SessionStart hook timeout is 60 s on every install, so no timeout adjustment is needed.
 3. **"Enable embeddings?"** (default: yes) — writes `embeddings.enabled = true` to `config.yaml`, enabling the vector index used by `vault-search` semantic mode and `session_start_hook` with `use_embeddings`. Requires ~67 MB model download on first run. Use `--enable-embeddings` to enable this non-interactively (e.g. with `--yes`).
 
@@ -559,7 +559,7 @@ If no `.git` directory is present, all git operations are silent no-ops.
 
 ## Usage
 
-The vault ships eight global CLI tools (installed by `--install-tools`) plus the maintenance scripts under `skills/parsidion/scripts/`. The full command-by-command reference (every `vault-stats` mode, every `vault-doctor` flag, every `vault-merge`/`vault-conflicts`/`vault-export` option, the `VAULT_SEARCH_*` env-var table, the trigger eval, the programmatic `parsidion.core` API, and the install/uninstall commands) lives in a dedicated guide:
+The vault ships nine global CLI tools (installed by `--install-tools`) plus the maintenance scripts under `skills/parsidion/scripts/`. The full command-by-command reference (every `vault-stats` mode, every `vault-doctor` flag, every `vault-merge`/`vault-conflicts`/`vault-export` option, the `VAULT_SEARCH_*` env-var table, the trigger eval, the programmatic `parsidion.core` API, and the install/uninstall commands) lives in a dedicated guide:
 
 ➜ **[docs/USAGE.md](docs/USAGE.md)**
 

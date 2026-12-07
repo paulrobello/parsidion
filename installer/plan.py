@@ -130,13 +130,13 @@ def collect_install_options(
         print(
             dim(
                 "  Installs vault-search, vault-new, vault-stats, vault-review,\n"
-                "  vault-export, vault-merge, vault-conflicts, vault-supersede\n"
+                "  vault-export, vault-merge, vault-conflicts, vault-supersede,\n  vault-rules\n"
                 "  as global commands via 'uv tool install --editable .[tools]'.\n"
                 "  Requires uv to be installed."
             )
         )
         install_tools = _confirm(
-            "Install the eight vault CLIs (see README)?", default=True
+            "Install the nine vault CLIs (see README)?", default=True
         )
 
     # --- AI mode prompt ---
@@ -234,7 +234,7 @@ def print_install_plan(plan: InstallPlan) -> None:
         print(
             f"  {dim('CLI tools    :')} vault-search, vault-new, vault-stats, "
             "vault-review, vault-export, vault-merge, vault-conflicts, "
-            "vault-supersede"
+            "vault-supersede, vault-rules"
         )
     if plan.do_schedule:
         graph_suffix = " + graph rebuild" if plan.rebuild_graph else ""

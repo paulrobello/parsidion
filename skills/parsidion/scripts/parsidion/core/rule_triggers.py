@@ -33,7 +33,7 @@ from parsidion.core.vault_index import (
 )
 from parsidion.core.vault_path import is_path_inside_vault
 
-__all__ = ["load_rule_notes", "match_rules"]
+__all__ = ["load_rule_notes", "match_rules", "rule_is_human_approved", "rule_status"]
 
 
 def load_rule_notes(vault: str | Path) -> list[dict[str, Any]]:
@@ -64,17 +64,35 @@ def load_rule_notes(vault: str | Path) -> list[dict[str, Any]]:
     return _rules_from_walk(v)
 
 
-def _is_unreviewed_ai_rule(fm: dict[str, Any]) -> bool:
-    """True for a summarizer-written rule that no human has opted in (SEC-301).
+def rule_is_human_approved(fm: dict[str, Any]) -> bool:
+    """True when a rule may be injected: human-authored or reviewed (SEC-301).
 
     Human rules (``vault-new --type rule``) carry no ``session_id``. A rule
     with a non-empty ``session_id`` came from the AI write path and stays
-    inert until reviewed, which is recorded as ``provenance: explicit``.
+    inert until reviewed, which is recorded as ``provenance: explicit``
+    (``vault-rules approve``).
     """
     session_id = fm.get("session_id")
     if session_id is None or not str(session_id).strip():
-        return False
-    return fm.get("provenance") != "explicit"
+        return True
+    return fm.get("provenance") == "explicit"
+
+
+def rule_status(fm: dict[str, Any]) -> str:
+    """Review status of a ``type: rule`` note's frontmatter.
+
+    ``superseded`` (retired), ``inert-unreviewed`` (SEC-301: AI-written, no
+    ``provenance: explicit``), ``inert-no-triggers`` (nothing can fire), or
+    ``active``. The loaders below inject only ``active`` rules, and
+    ``vault-rules`` reports the same classification.
+    """
+    if fm.get("status") == note_schema.STATUS_SUPERSEDED:
+        return "superseded"
+    if not rule_is_human_approved(fm):
+        return "inert-unreviewed"
+    if not note_schema.parse_triggers(fm):
+        return "inert-no-triggers"
+    return "active"
 
 
 def _rule_from_path(
@@ -96,13 +114,9 @@ def _rule_from_path(
         return None
     if fm.get("type") != "rule":
         return None
-    if fm.get("status") == note_schema.STATUS_SUPERSEDED:
-        return None
-    if _is_unreviewed_ai_rule(fm):
+    if rule_status(fm) != "active":
         return None
     triggers = note_schema.parse_triggers(fm)
-    if not triggers:
-        return None
     return {
         "path": str(p),
         "title": str(fm.get("title") or fallback.get("title") or p.stem),
@@ -126,15 +140,9 @@ def _rules_from_walk(vault: Path) -> list[dict[str, Any]]:
             fm = parse_frontmatter(content)
         except (OSError, UnicodeDecodeError, ValueError):
             continue
-        if (
-            fm.get("type") != "rule"
-            or fm.get("status") == note_schema.STATUS_SUPERSEDED
-            or _is_unreviewed_ai_rule(fm)
-        ):
+        if fm.get("type") != "rule" or rule_status(fm) != "active":
             continue
         triggers = note_schema.parse_triggers(fm)
-        if not triggers:
-            continue
         rules.append(
             {
                 "path": str(p),

@@ -99,6 +99,7 @@ _WRITERS: list[tuple[str, list[str]]] = [
     ("parsidion.vault_merge", ["vault-merge", "--scan"]),
     ("parsidion.vault_new", ["vault-new", "--type", "pattern", "--title", "Probe"]),
     ("parsidion.vault_supersede", ["vault-supersede", "a", "b"]),
+    ("parsidion.vault_rules", ["vault-rules", "approve", "a", "--execute"]),
     ("summarize_sessions", ["summarize_sessions.py"]),
     ("parsidion.vault_conflicts", ["vault-conflicts", "--execute"]),
 ]

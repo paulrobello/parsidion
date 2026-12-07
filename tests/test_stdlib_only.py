@@ -101,6 +101,8 @@ _ENFORCEMENT_SCOPE = [
     # the root names remain by-path entry scripts, held to the same
     # contract, and are not part of the wheel.)
     "parsidion.vault_tui",
+    # ENH-070: the rule-review CLI reuses the hooks' discovery and matcher.
+    "parsidion.vault_rules",
     # hooks + shared adapter registry
     "session_start_hook",
     "session_stop_hook",

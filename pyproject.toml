@@ -42,6 +42,7 @@ vault-export = "parsidion.vault_export:main"
 vault-merge = "parsidion.vault_merge:main"
 vault-conflicts = "parsidion.vault_conflicts:main"
 vault-supersede = "parsidion.vault_supersede:main"
+vault-rules = "parsidion.vault_rules:main"
 
 [build-system]
 requires = [

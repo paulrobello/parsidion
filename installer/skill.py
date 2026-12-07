@@ -249,10 +249,10 @@ def install_cli_tools(
     repo_root: Path,
     dry_run: bool = False,
 ) -> None:
-    """Install the eight vault CLI tools as global commands via uv tool."""
+    """Install the nine vault CLI tools as global commands via uv tool."""
     _step(
         "Install CLI tools: vault-search, vault-new, vault-stats, vault-review, "
-        "vault-export, vault-merge, vault-conflicts, vault-supersede (uv tool install)",
+        "vault-export, vault-merge, vault-conflicts, vault-supersede, vault-rules (uv tool install)",
         dry_run=dry_run,
     )
     if not dry_run:
