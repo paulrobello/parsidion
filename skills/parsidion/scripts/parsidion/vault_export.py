@@ -22,6 +22,7 @@ from pathlib import Path
 
 import parsidion.core.vault_index as vault_index
 
+from parsidion.cli._args import add_vault_arg
 from parsidion.core.otlp_metrics import emit_usage_metric
 from parsidion.core.vault_path import resolve_vault, active_vault_scope
 
@@ -482,12 +483,8 @@ def main() -> None:
         description="Export vault notes to HTML or ZIP.",
     )
 
-    parser.add_argument(
-        "--vault",
-        "-V",
-        metavar="VAULT",
-        default=None,
-        help="Use a specific vault (path or named vault).",
+    add_vault_arg(
+        parser, metavar="VAULT", help="Use a specific vault (path or named vault)."
     )
 
     mode_group = parser.add_mutually_exclusive_group()

@@ -52,6 +52,7 @@ from pathlib import Path
 import parsidion.core.parsight_backend as parsight_backend
 import parsidion.core.vault_config as vault_config
 
+from parsidion.cli._args import add_vault_arg
 from parsidion.core.otlp_metrics import emit_usage_metric
 
 # ---------------------------------------------------------------------------
@@ -275,13 +276,7 @@ def main() -> None:
     )
 
     # Vault selection flag
-    parser.add_argument(
-        "--vault",
-        "-V",
-        metavar="PATH|NAME",
-        default=None,
-        help="Vault path or named vault (default: ~/ParsidionVault, or legacy ~/ClaudeVault if it exists)",
-    )
+    add_vault_arg(parser)
 
     # Positional — optional; triggers semantic mode when present
     parser.add_argument(

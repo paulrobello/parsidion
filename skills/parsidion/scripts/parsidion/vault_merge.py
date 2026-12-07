@@ -55,6 +55,7 @@ import contextlib
 import hashlib
 import json  # re-exported (vault_merge.json) for backwards compat
 import os  # re-exported (parsidion.vault_merge.os) for backwards compat
+from parsidion.cli._args import add_vault_arg
 from parsidion.core.otlp_metrics import emit_usage_metric
 import re  # re-exported (parsidion.vault_merge.re) for backwards compat
 import shutil  # re-exported (parsidion.vault_merge.shutil) for backwards compat
@@ -528,12 +529,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         prog="vault-merge",
         description="Merge two vault notes into one, or scan for near-duplicate pairs.",
     )
-    parser.add_argument(
-        "--vault",
-        "-V",
-        metavar="VAULT",
-        default=None,
-        help="Use a specific vault (path or named vault).",
+    add_vault_arg(
+        parser, metavar="VAULT", help="Use a specific vault (path or named vault)."
     )
     parser.add_argument(
         "note_a",

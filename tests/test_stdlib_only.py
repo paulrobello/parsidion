@@ -167,6 +167,7 @@ _ENFORCEMENT_SCOPE = [
     "parsidion.doctor.trash",
     "parsidion.doctor.worker",
     "parsidion.cli.__init__",
+    "parsidion.cli._args",
     "parsidion.cli.index.__init__",
     "parsidion.cli.index._common",
     "parsidion.cli.index.build",

@@ -16,6 +16,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from parsidion.cli._args import add_vault_arg
 from parsidion.core.otlp_metrics import emit_usage_metric
 
 import parsidion.core.vault_fs as vault_fs
@@ -405,6 +406,37 @@ def _run_scan(
     return all_conflicts
 
 
+_WALKTHROUGH_CHOICES: dict[int, str] = {
+    ord("a"): "keep_a",
+    ord("b"): "keep_b",
+    ord("m"): "merge",
+    ord("s"): "skip",
+}
+
+
+def _walkthrough_step(
+    key: int, selected: int, count: int
+) -> tuple[str | None, str | None, int]:
+    """Pure key-to-transition rule for the conflict walkthrough.
+
+    Returns ``(action, choice, next_selected)``. *action* is ``"quit"`` for
+    q/ESC, ``"advance"`` after a resolution key (or ``"quit"`` when the last
+    conflict was just decided), and ``None`` for an unbound key. *choice* is
+    the resolution to apply to ``selected`` (``None`` when no decision was
+    made).
+    """
+    if key in (ord("q"), 27):  # q or ESC
+        return "quit", None, selected
+    choice = _WALKTHROUGH_CHOICES.get(key)
+    if choice is None:
+        return None, None, selected
+    # Deciding the last conflict exits (the original walkthrough ended when
+    # the index passed the end).
+    if selected + 1 >= count:
+        return "quit", choice, selected
+    return "advance", choice, selected + 1
+
+
 def _run_tui(
     conflicts: list[dict[str, Any]], vault: Path, execute: bool = False
 ) -> None:  # pragma: no cover
@@ -424,12 +456,6 @@ def _run_tui(
     from parsidion.vault_tui import run_list_view
 
     decisions: list[str] = []
-    mapping = {
-        ord("a"): "keep_a",
-        ord("b"): "keep_b",
-        ord("m"): "merge",
-        ord("s"): "skip",
-    }
 
     def _render_conflict(stdscr, c, y, is_selected, w) -> None:
         if not is_selected:
@@ -443,19 +469,12 @@ def _run_tui(
         )
 
     def _on_key(key: int, selected: int) -> str | int | None:
-        if key in (ord("q"), 27):  # q or ESC
-            return "quit"
-        choice = mapping.get(key)
+        action, choice, nxt = _walkthrough_step(key, selected, len(conflicts))
         if choice:
             decisions.append(
                 _apply_resolution(conflicts[selected], choice, execute=execute)
             )
-            # Advance to the next conflict; deciding the last one exits
-            # (the original walkthrough ended when idx passed the end).
-            if selected + 1 >= len(conflicts):
-                return "quit"
-            return selected + 1
-        return None
+        return nxt if action == "advance" else action
 
     def _loop(stdscr: Any) -> None:
         run_list_view(
@@ -499,9 +518,7 @@ def main() -> None:
         default=_DEFAULT_TOP,
         help=f"Max pairs considered (default {_DEFAULT_TOP}).",
     )
-    parser.add_argument(
-        "--vault", "-V", metavar="PATH", default=None, help="Vault root."
-    )
+    add_vault_arg(parser, metavar="PATH", help="Vault root.")
     parser.add_argument(
         "--scan-only",
         action="store_true",

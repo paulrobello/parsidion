@@ -237,3 +237,31 @@ class TestSec020EmbeddingsContainment:
         assert [r["stem"] for r in records] == ["good"]
         assert len(vectors) == 1
         assert "SEC-020" in capsys.readouterr().err
+
+
+class TestWalkthroughStep:
+    """QA-305: the pure key-to-transition rule behind the curses walkthrough."""
+
+    def test_quit_keys_never_decide(self) -> None:
+        for key in (ord("q"), 27):
+            assert vault_conflicts._walkthrough_step(key, 1, 3) == ("quit", None, 1)
+
+    def test_unbound_key_is_a_no_op(self) -> None:
+        assert vault_conflicts._walkthrough_step(ord("z"), 0, 3) == (None, None, 0)
+
+    def test_resolution_key_decides_and_advances(self) -> None:
+        assert vault_conflicts._walkthrough_step(ord("a"), 0, 3) == (
+            "advance",
+            "keep_a",
+            1,
+        )
+        assert vault_conflicts._walkthrough_step(ord("b"), 1, 3)[1] == "keep_b"
+        assert vault_conflicts._walkthrough_step(ord("m"), 1, 3)[1] == "merge"
+        assert vault_conflicts._walkthrough_step(ord("s"), 1, 3)[1] == "skip"
+
+    def test_deciding_the_last_conflict_quits_after_applying_it(self) -> None:
+        assert vault_conflicts._walkthrough_step(ord("a"), 2, 3) == (
+            "quit",
+            "keep_a",
+            2,
+        )

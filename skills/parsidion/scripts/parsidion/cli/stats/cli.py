@@ -20,6 +20,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from parsidion.cli._args import add_vault_arg
 from parsidion.core.otlp_metrics import emit_usage_metric
 from parsidion.core.vault_path import resolve_vault
 
@@ -124,13 +125,7 @@ def _build_parser() -> argparse.ArgumentParser:
         epilog=_HELP_EPILOG,
     )
 
-    parser.add_argument(
-        "--vault",
-        "-V",
-        metavar="PATH|NAME",
-        default=None,
-        help="Vault path or named vault (default: ~/ParsidionVault, or legacy ~/ClaudeVault if it exists)",
-    )
+    add_vault_arg(parser)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--health",

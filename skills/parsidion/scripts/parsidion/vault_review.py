@@ -28,6 +28,7 @@ import parsidion.core.vault_fs as vault_fs
 import parsidion.core.vault_hooks as vault_hooks
 import parsidion.core.vault_path as vault_path
 
+from parsidion.cli._args import add_vault_arg
 from parsidion.core.otlp_metrics import emit_usage_metric
 from parsidion.core.vault_path import resolve_vault, active_vault_scope
 
@@ -645,12 +646,8 @@ def main() -> None:
         prog="vault-review",
         description="Review pending sessions in pending_summaries.jsonl.",
     )
-    parser.add_argument(
-        "--vault",
-        "-V",
-        metavar="VAULT",
-        default=None,
-        help="Use a specific vault (path or named vault).",
+    add_vault_arg(
+        parser, metavar="VAULT", help="Use a specific vault (path or named vault)."
     )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(

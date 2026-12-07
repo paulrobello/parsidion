@@ -54,6 +54,7 @@ import parsidion.core.vault_fs as vault_fs
 import parsidion.core.vault_hooks as vault_hooks
 import parsidion.core.vault_index as vault_index
 import parsidion.core.vault_links as vault_links  # re-exported for tests (summarize_sessions.vault_links)
+from parsidion.cli._args import add_vault_arg
 from parsidion.core.subproc_util import run_with_pgkill
 
 # Constants, sentinels, enums, regexes, and default config values (ARC-009).
@@ -435,13 +436,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "parsidion.summarizer.graph_include_daily from config when unset."
         ),
     )
-    parser.add_argument(
-        "--vault",
-        "-V",
-        metavar="PATH|NAME",
-        default=None,
-        help="Vault path or named vault (default: ~/ParsidionVault, or legacy ~/ClaudeVault if it exists)",
-    )
+    add_vault_arg(parser)
     parser.add_argument(
         "--all-vaults",
         action="store_true",

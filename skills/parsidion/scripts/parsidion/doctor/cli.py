@@ -19,6 +19,7 @@ import os
 import sys
 from pathlib import Path
 
+from parsidion.cli._args import add_vault_arg
 import parsidion.core.vault_hooks as vault_hooks
 import parsidion.core.vault_path as vault_path
 from parsidion.core.vault_path import VaultConfigError, active_vault_scope
@@ -116,12 +117,10 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Specific notes to check (default: all vault notes)",
     )
-    parser.add_argument(
-        "--vault",
-        "-V",
-        type=Path,
-        default=None,
+    add_vault_arg(
+        parser,
         metavar="PATH",
+        type=Path,
         help="Path to vault root (default: VAULT_ROOT env, ~/ParsidionVault, or legacy ~/ClaudeVault if it exists)",
     )
     parser.add_argument(

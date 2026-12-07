@@ -13,6 +13,7 @@ import sys
 from datetime import date
 
 # ARC-001: imported directly from parsidion.core.* instead of the vault_common facade.
+from parsidion.cli._args import add_vault_arg
 from parsidion.core.otlp_metrics import emit_usage_metric
 from parsidion.core.vault_config import resolve_taxonomy
 from parsidion.core.vault_fs import ensure_vault_dirs
@@ -171,10 +172,8 @@ Examples:
         default=False,
         help="Print what would be created without writing anything.",
     )
-    parser.add_argument(
-        "--vault",
-        "-V",
-        default=None,
+    add_vault_arg(
+        parser,
         metavar="VAULT",
         help=(
             "Explicit vault path or named vault. "

@@ -29,6 +29,7 @@ from pathlib import Path
 
 import parsidion.core.vault_fs as vault_fs
 
+from parsidion.cli._args import add_vault_arg
 from parsidion.core.otlp_metrics import emit_usage_metric
 from parsidion.cli.merge.index import _rebuild_index
 from parsidion.cli.merge.lookup import _find_note
@@ -139,10 +140,9 @@ def main() -> None:
             "(status: superseded + superseded_by), or restore it with --revert."
         ),
     )
-    parser.add_argument(
-        "--vault",
-        "-V",
-        default=None,
+    add_vault_arg(
+        parser,
+        metavar="VAULT",
         help="Vault path (or registered name). Defaults to resolve_vault().",
     )
     parser.add_argument(
