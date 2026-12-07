@@ -8,7 +8,7 @@ A second brain for coding agents -- a markdown knowledge vault that gives AI cod
 
 Parsidion replaces fragile, tool-specific memory with a richly organized markdown vault. Runtime adapters load relevant context at startup, capture durable learnings from sessions, and snapshot working state before compaction where supported. A research agent saves structured findings, and an AI-powered summarizer generates vault notes from session transcripts.
 
-> **New in 0.35.0:** The visualizer graph renders again under sigma 4.0.6 (v4 replaced `styles.nodes` wholesale and flipped `itemSizesReference`), and a full branding suite landed — knowledge-graph mark, icon suite, PWA manifest, and fixture-built share cards. See the [Changelog](CHANGELOG.md).
+> **New in 0.36.0:** Security and data-integrity hardening from the 2026-12-06 audit — AI-written rule notes are inert until reviewed, the visualizer only serves note paths, `claude -p` calls run toolless, hook timeouts are actually enforced (seconds, not milliseconds), and writer CLIs fail closed on a rejected vault override. See the [Changelog](CHANGELOG.md).
 
 ![Parsidion Architecture](https://raw.githubusercontent.com/paulrobello/parsidion/main/docs/parsidion-architecture.png)
 
@@ -682,7 +682,7 @@ See [docs/VAULT_SYNC.md](docs/VAULT_SYNC.md) for the full setup guide and troubl
 
 ## Changelog
 
-Latest release: **0.35.0** (visualizer graph fixed under sigma 4.0.6, knowledge-graph mark + icon suite + PWA manifest branding, living-docs sync across 24 documents). See [CHANGELOG.md](CHANGELOG.md) for a detailed list of changes in each release.
+Latest release: **0.36.0** (security/data-integrity hardening from the 2026-12-06 audit: AI rule-note injection closed, visualizer path restriction, toolless `claude -p`, enforced hook timeouts, fail-closed writer CLIs, and retired import shims). See [CHANGELOG.md](CHANGELOG.md) for a detailed list of changes in each release.
 
 ## Contributing
 

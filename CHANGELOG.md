@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-07
+
+Security and data-integrity remediation of the 2026-12-06 audit (33 issues):
+
 ### Security
 - **Summarizer can no longer create persistent `type: rule` notes (SEC-301)** — the summarizer prompt no longer offers `rule`, `_validate_frontmatter` rejects `type: rule` and any `triggers` key in AI output (including merge rewrites), and rule discovery skips any rule carrying a summarizer `session_id` unless it has `provenance: explicit`. **Existing AI-written rules are now inert until reviewed.** List them with `grep -l '^session_id:' ~/ParsidionVault/Rules/*.md`, then re-enable each one you keep by adding `provenance: explicit` to its frontmatter. Human-authored rules (`vault-new --type rule`, no `session_id`) are unaffected.
 - **Visualizer note reads restricted to note paths (SEC-302)** — `GET /api/note` and `/api/note/history` now apply the same note-only path rule as mutations; `config.local.yaml`, `.git/config` and other non-note files return 400 instead of their contents.
@@ -23,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Writer CLIs fail closed on a rejected vault override (ARC-303)** — `update_index.py`, `vault_doctor.py`, `vault-merge`, `vault-new`, `vault-supersede`, `summarize_sessions.py` and `vault-conflicts --execute` now resolve through the new `resolve_vault_for_write()`, which raises `VaultConfigError` (printed as `error: ...`, exit 2) when `CLAUDE_VAULT` or `.claude/vault` is rejected, instead of silently writing the default vault. Hooks keep their fail-open fallback.
 - **`update_index.py --full` now maintains `note_variants` (ARC-302)** — the CLI package carried a stale second copy of `_write_note_index_to_db` that never wrote `note_variants`, so a full rebuild left duplicate-stem variant rows behind and diverged from the incremental path. `cli/index/db.py` is deleted and every caller uses the single writer in `parsidion.core.note_index`, which now returns `False` on a `sqlite3.Error` (rolling back) instead of raising.
 - **Multi-vault config reads follow the vault being acted on (QA-302)** — `git_commit_vault`, `write_hook_event`, `get_vault_username` and the hook/CLI paths now read the config of the resolved vault instead of the cwd/default vault's, guarded by a new AST gate test.
-- **Claude Code hook `timeout` values are now written in seconds (QA-301)** — the installer wrote milliseconds (`60000`/`15000`/`10000`), which Claude Code reads as seconds, so hooks were effectively unkillable for hours. Fresh installs register 60/15/10 s; reinstalling migrates existing parsidion-managed registrations by dividing by 1000.
+- **Claude Code hook `timeout` units fixed to seconds (QA-301)** — the installer wrote milliseconds (`60000`/`15000`/`10000`), which Claude Code reads as seconds, so hooks could run for hours before being killed. Fresh installs register 60/15/10 s; reinstalling migrates existing parsidion-managed registrations by dividing by 1000.
+- **Documentation synced to the implementation (DOC-301..308)** — README vault-resolution and installer AI-default sections, `vault-conflicts --execute`, doc generation from `note_index` rows, hook timeout units, doctor help text, the operator-only `grind-*` Makefile targets, and every module path left stale by the shim deletions and package splits.
 
 ## [0.35.0] - 2026-12-03
 
