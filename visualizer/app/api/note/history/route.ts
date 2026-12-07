@@ -5,6 +5,7 @@ import { resolveVault, VaultConfigError, guardPath } from '@/lib/vaultResolver'
 import { withApi } from '@/lib/apiAuth'
 import { runScript, ScriptFailedError } from '@/lib/runScript'
 import { findNote } from '@/lib/findNote'
+import { rejectNonNotePath } from '@/lib/notePath'
 import type { CommitEntry } from '@/lib/types'
 
 // Re-export for backward compatibility — existing imports from
@@ -45,6 +46,10 @@ export const GET = withApi(async (req: NextRequest) => {
   if (!guardPath(notePath, vaultRoot)) {
     return NextResponse.json({ error: 'Path traversal rejected' }, { status: 403 })
   }
+  // SEC-302: history of non-note files (config.local.yaml, ...) leaks their
+  // contents via commit subjects and is refused like the note route.
+  const noteError = rejectNonNotePath(path.relative(vaultRoot, notePath))
+  if (noteError) return noteError
 
   // Check git is available
   const gitDir = path.join(vaultRoot, '.git')

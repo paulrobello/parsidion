@@ -4,35 +4,12 @@ import path from 'path'
 import { resolveVault, guardPath } from '@/lib/vaultResolver'
 import { withApi } from '@/lib/apiAuth'
 import { findNote } from '@/lib/findNote'
+import { rejectNonNotePath } from '@/lib/notePath'
 
 // QA-006: findNote moved to lib/findNote.ts so note/, note/history/, and
 // note/diff/ share one async implementation. The previous triplicated copies
 // had already diverged once (the first async conversion only updated this
 // file); centralising prevents the next drift.
-
-// SEC-002: mutating methods may only target markdown notes in the vault's
-// note tree. guardPath keeps the path inside the vault, but the vault also
-// holds executable configuration — config.yaml (codex_cli.command,
-// grok_cli.command, anthropic_env), .git/config (core.fsmonitor),
-// .git/hooks/*, pending_summaries.jsonl — so containment alone turns a
-// write into code execution as the user. Mirrors the Python EXCLUDE_DIRS
-// set (dot entries are covered by the dot-segment rule; Templates is a
-// symlink to the skill's templates, TagsRoutes is generated).
-const EXCLUDED_NOTE_TOP_DIRS = new Set(['Templates', 'TagsRoutes'])
-
-function rejectNonNotePath(relPath: string): NextResponse | null {
-  if (!relPath.endsWith('.md')) {
-    return NextResponse.json({ error: 'Only .md files may be modified' }, { status: 400 })
-  }
-  const segments = relPath.split(/[\\/]/)
-  if (segments.some((segment) => segment.startsWith('.'))) {
-    return NextResponse.json({ error: 'Hidden paths are not notes' }, { status: 400 })
-  }
-  if (EXCLUDED_NOTE_TOP_DIRS.has(segments[0])) {
-    return NextResponse.json({ error: 'Excluded directory' }, { status: 400 })
-  }
-  return null
-}
 
 export const GET = withApi(async (req: NextRequest) => {
   const stem = req.nextUrl.searchParams.get('stem')
@@ -53,6 +30,10 @@ export const GET = withApi(async (req: NextRequest) => {
     if (!guardPath(candidate, vaultRoot)) {
       return NextResponse.json({ error: 'Path traversal rejected' }, { status: 403 })
     }
+    // SEC-302: reads are held to the same note-only rule as writes
+    // (config.local.yaml, .git/config, ... must not be readable).
+    const noteError = rejectNonNotePath(relPath)
+    if (noteError) return noteError
     try {
       await fs.access(candidate)
       notePath = candidate
@@ -66,6 +47,10 @@ export const GET = withApi(async (req: NextRequest) => {
     // the invariant out and return 400 if it ever regresses.
     if (!stem) return NextResponse.json({ error: 'stem or path required' }, { status: 400 })
     notePath = await findNote(vaultRoot, stem)
+    if (notePath) {
+      const noteError = rejectNonNotePath(path.relative(vaultRoot, notePath))
+      if (noteError) return noteError
+    }
   }
   if (!notePath) return NextResponse.json({ error: `Note not found: ${relPath ?? stem}` }, { status: 404 })
 

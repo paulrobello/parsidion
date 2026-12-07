@@ -63,4 +63,15 @@ describe('ARC-016 / note/history route — auth + traversal guards', () => {
     const res = await GET(makeRequest('/api/note/history'))
     expect(res.status).toBe(400)
   })
+
+  it.each(['config.local.yaml', '.git/config'])('SEC-302: rejects history for non-note path=%s with 400', async (p) => {
+    fs.writeFileSync(path.join(setup.defaultVault, 'config.local.yaml'), 'k: v\n')
+    const res = await GET(makeRequest('/api/note/history?path=' + encodeURIComponent(p)))
+    expect(res.status).toBe(400)
+  })
+
+  it('SEC-302: still serves history for a note path', async () => {
+    const res = await GET(makeRequest('/api/note/history?path=Patterns/my-note.md'))
+    expect(res.status).toBe(200)
+  })
 })

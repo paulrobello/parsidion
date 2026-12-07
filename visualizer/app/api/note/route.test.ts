@@ -415,6 +415,32 @@ describe('ARC-002 / note route — vault from body', () => {
       expect(res.status).toBe(200)
       expect(fs.readFileSync(path.join(defaultVault, relPath), 'utf-8')).toBe('# v2\n')
     })
+
+    // SEC-302: GET is held to the same note-only rule as the mutations.
+    it.each(['config.local.yaml', '.git/config', 'Templates/x.md'])(
+      'GET with non-note path %s returns 400 and leaks nothing',
+      async (relPath) => {
+        fs.mkdirSync(path.join(defaultVault, path.dirname(relPath)), { recursive: true })
+        fs.writeFileSync(path.join(defaultVault, relPath), 'ANTHROPIC_API_KEY: sekrit\n')
+        const res = await GET(
+          new NextRequest(`http://localhost:3999/api/note?path=${encodeURIComponent(relPath)}`),
+        )
+        expect(res.status).toBe(400)
+        expect(await res.text()).not.toContain('sekrit')
+      },
+    )
+
+    it('GET of a Patterns/*.md note and a Daily/YYYY-MM note returns 200', async () => {
+      fs.mkdirSync(path.join(defaultVault, 'Daily', '2026-12'), { recursive: true })
+      fs.writeFileSync(path.join(defaultVault, 'Patterns', 'x.md'), '# X\n')
+      fs.writeFileSync(path.join(defaultVault, 'Daily', '2026-12', '06-probello.md'), '# D\n')
+      for (const p of ['Patterns/x.md', 'Daily/2026-12/06-probello.md']) {
+        const res = await GET(
+          new NextRequest(`http://localhost:3999/api/note?path=${encodeURIComponent(p)}`),
+        )
+        expect(res.status).toBe(200)
+      }
+    })
   })
 
   // QA-006: pin the missing-stem guard. Previously the routes asserted
