@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Visualizer fetch effects restructured (QA-307 follow-up)** — all seven `react-hooks/set-state-in-effect` suppressions are gone: the vault-switch overlay is raised by the Toolbar's selection event, the new-note tab opens directly from the creation event (the `pendingOpenStem` effect handoff is deleted), HistoryView resets per-note state during render on note-identity change and raises the diff-loading flag at selection time, UnifiedSearch keys semantic results/errors/loading by query (a keystroke invalidates stale hits by derivation), `useVaultFiles` resets the connection status during render on vault change, and `useNoteContent` flags the externally-modified banner during render on a watcher bump while editing. New render tests cover HistoryView's note-switch reset, UnifiedSearch's query-keyed derivation, and the editing flag.
+
 ### Added
 - **Unmocked runtime-path smoke gate (`ENH-069`)** — `make smoke` (in `make checkall-ci` and a new CI `smoke` job) runs the real external entry points against a disposable vault under a temp `HOME`: the script paths parsidion-mcp and the visualizer hard-code, the MCP `vault_health`/`vault_doctor`/`rebuild_index` tools, the visualizer `/api/search` and `/api/health` routes, and the installer's hook registrations (timeouts must be seconds, 1..600, and hook scripts must exist). It fails on f9e8987, where ARC-301 and QA-301 were both live defects that mocked unit tests missed. `make test` now ignores `tests/smoke`.
 

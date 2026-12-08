@@ -19,15 +19,30 @@ interface ResultItem {
 const SEMANTIC_DEBOUNCE_MS = 500
 const SEMANTIC_MIN_CHARS = 2
 
-type SemanticStatus = 'idle' | 'loading' | 'done' | 'error'
+// Stable empty array for derived lookups: the render-phase selectedIdx reset
+// compares `items` by identity, so a fresh [] per render would loop forever.
+const NO_RESULTS: ResultItem[] = []
+
+interface SemanticResults {
+  q: string
+  items: ResultItem[]
+}
+
+interface SemanticFailure {
+  q: string
+  message: string
+}
 
 export function UnifiedSearch({ nodes, vault, onSelect }: Props) {
   const [query, setQuery] = useState('')
   const [dismissed, setDismissed] = useState(false)
   const [selectedIdx, setSelectedIdx] = useState(0)
-  const [semanticItems, setSemanticItems] = useState<ResultItem[]>([])
-  const [semanticStatus, setSemanticStatus] = useState<SemanticStatus>('idle')
-  const [semanticError, setSemanticError] = useState('')
+  // Semantic results/errors are keyed by the query that produced them: a
+  // keystroke invalidates them by derivation (the lookups below compare the
+  // stored q against the current query), so neither the fetch effect nor an
+  // idle branch ever needs to clear state synchronously.
+  const [results, setResults] = useState<SemanticResults | null>(null)
+  const [semanticError, setSemanticError] = useState<SemanticFailure | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const isSemantic = query.trimStart().startsWith('?')
@@ -68,33 +83,24 @@ export function UnifiedSearch({ nodes, vault, onSelect }: Props) {
     return filtered.slice(0, 8).map(node => ({ node }))
   }, [query, nodes, isSemantic])
 
-  // Semantic fetch: debounce keystrokes, abort superseded requests.
+  // Semantic fetch: debounce keystrokes, abort superseded requests. Loading is
+  // derived (active query with no keyed results/failure yet), so the effect
+  // body never sets state synchronously.
   useEffect(() => {
-    if (!isSemantic || semanticQuery.length < SEMANTIC_MIN_CHARS) {
-      // Dropping to the idle state must happen in the same tick the query falls
-      // below the minimum length, otherwise stale semantic hits stay visible.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSemanticItems([])
-      setSemanticStatus('idle')
-      return
-    }
-    setSemanticStatus('loading')
-    setSemanticItems([])
+    if (!isSemantic || semanticQuery.length < SEMANTIC_MIN_CHARS) return
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
-        const results = await fetchSemanticResults(semanticQuery, vault, controller.signal)
+        const hits = await fetchSemanticResults(semanticQuery, vault, controller.signal)
         const items: ResultItem[] = []
-        for (const r of results) {
+        for (const r of hits) {
           const node = nodeMap.get(r.stem)
           if (node) items.push({ node, summary: r.summary })
         }
-        setSemanticItems(items)
-        setSemanticStatus('done')
+        setResults({ q: semanticQuery, items })
       } catch (e) {
         if (controller.signal.aborted) return
-        setSemanticError((e as Error).message)
-        setSemanticStatus('error')
+        setSemanticError({ q: semanticQuery, message: (e as Error).message })
       }
     }, SEMANTIC_DEBOUNCE_MS)
     return () => {
@@ -102,6 +108,15 @@ export function UnifiedSearch({ nodes, vault, onSelect }: Props) {
       controller.abort()
     }
   }, [isSemantic, semanticQuery, vault, nodeMap])
+
+  const semanticActive = isSemantic && semanticQuery.length >= SEMANTIC_MIN_CHARS
+  const semanticItems = results && results.q === semanticQuery ? results.items : NO_RESULTS
+  const semanticLoading = semanticActive
+    && results?.q !== semanticQuery
+    && semanticError?.q !== semanticQuery
+  const shownError = semanticError && semanticError.q === semanticQuery
+    ? semanticError.message
+    : ''
 
   const items = isSemantic ? semanticItems : lexicalItems
 
@@ -209,17 +224,17 @@ export function UnifiedSearch({ nodes, vault, onSelect }: Props) {
             color: '#6b7a99', fontSize: 9, textTransform: 'uppercase', letterSpacing: '1px',
           }}>
             {isSemantic
-              ? (semanticStatus === 'done' ? `${items.length} semantic matches` : 'semantic search')
+              ? ((semanticLoading || shownError) ? 'semantic search' : `${items.length} semantic matches`)
               : <>{items.length} results · <span style={{ color: '#4b5563' }}>Cmd+click for new tab</span></>}
           </div>
 
-          {isSemantic && semanticStatus === 'loading' && items.length === 0 && (
+          {semanticLoading && items.length === 0 && (
             <div style={statusRowStyle}>Searching…</div>
           )}
-          {isSemantic && semanticStatus === 'error' && (
-            <div style={{ ...statusRowStyle, color: '#ef4444' }}>{semanticError}</div>
+          {shownError && (
+            <div style={{ ...statusRowStyle, color: '#ef4444' }}>{shownError}</div>
           )}
-          {isSemantic && semanticStatus === 'done' && items.length === 0 && (
+          {isSemantic && !semanticLoading && !shownError && items.length === 0 && (
             <div style={statusRowStyle}>No semantic matches</div>
           )}
 

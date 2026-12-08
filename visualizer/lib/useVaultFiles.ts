@@ -53,6 +53,16 @@ export function useVaultFiles(opts: Opts): {
   const [files, setFiles] = useState<VaultFile[]>([])
   const [wsStatus, setWsStatus] = useState<WsStatus>('connecting')
 
+  // Connection status resets to 'connecting' the render the vault identity
+  // changes (adjust-during-render, React docs); the subscription effect below
+  // re-opens the EventSource right after commit and only reports transitions
+  // (onopen/onerror), so no effect body needs to set state synchronously.
+  const [prevVault, setPrevVault] = useState(opts.vault)
+  if (prevVault !== opts.vault) {
+    setPrevVault(opts.vault)
+    setWsStatus('connecting')
+  }
+
   // Stable refs for callbacks — avoids stale closures in the SSE handler
   const onNoteModifiedRef = useRef(opts.onNoteModified)
   const onGraphRebuiltRef = useRef(opts.onGraphRebuilt)
@@ -90,7 +100,6 @@ export function useVaultFiles(opts: Opts): {
 
   const connect = useCallback(() => {
     if (!mountedRef.current) return
-    setWsStatus('connecting')
 
     // Tag this connection with the current generation. Handlers below no-op once
     // a newer generation has started, so a slow-closing stale connection's events
@@ -158,9 +167,9 @@ export function useVaultFiles(opts: Opts): {
 
   useEffect(() => {
     mountedRef.current = true
-    // connect() opens the EventSource and sets 'connecting' synchronously; the
-    // status is external-subscription state, so it cannot be derived during render.
-    connect() // eslint-disable-line react-hooks/set-state-in-effect
+    // connect() opens the EventSource; the 'connecting' status is raised by the
+    // adjust-during-render block above when the vault identity changes.
+    connect()
     return () => {
       mountedRef.current = false
       esRef.current?.close()

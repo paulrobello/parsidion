@@ -20,7 +20,6 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null)
   const graphCanvasRef = useRef<GraphCanvasHandle>(null)
   const [showNewNote, setShowNewNote] = useState(false)
-  const [pendingOpenStem, setPendingOpenStem] = useState<string | null>(null)
   const [noteRefreshTrigger, setNoteRefreshTrigger] = useState(0)
   // Tracks the explicit vault-relative path last selected from the sidebar.
   // Needed when multiple notes share the same stem (e.g. MANIFEST.md in every folder).
@@ -149,15 +148,20 @@ export default function Home() {
     return () => mq.removeEventListener('change', handler)
   }, [setSidebarCollapsed])
 
-  // Reload graph when the user switches vaults (skip the very first render — initial load handles it)
+  // Vault switch is a Toolbar event: raise the loading overlay and clear any
+  // error at the event so a stale graph is never presented under the new
+  // vault's name — the fetch effect below only reloads.
+  const handleSelectVault = useCallback((vault: string | null) => {
+    setLoading(true)
+    setError(null)
+    state.setSelectedVault(vault)
+  }, [state])
+
+  // Reload graph when the user switches vaults (skip the very first render —
+  // initial load handles it; handleSelectVault owns the overlay).
   const isFirstRender = useRef(true)
   useEffect(() => {
     if (isFirstRender.current) { isFirstRender.current = false; return }
-    // The loading overlay must show before the vault-switch fetch starts, so a
-    // stale graph is never presented under the new vault's name.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true)
-    setError(null)
     loadGraphData(state.selectedVault)
       .then(setGraphData)
       .catch((e: Error) => setError(e.message))
@@ -224,20 +228,12 @@ export default function Home() {
     await fetch(`/api/graph/rebuild${vaultParam}`, { method: 'POST' })
     const fresh = await loadGraphData(state.selectedVault)
     setGraphData(fresh)
-    setPendingOpenStem(stem)
+    // Open the new note directly from the creation event — the reloaded graph
+    // was just committed, so the tab and reading pane resolve against it on
+    // the next render (replaces the old pendingOpenStem effect handoff).
+    state.openNote(stem, false)
+    state.setViewMode('read')
   }, [state])
-
-  // Open the new note once nodeMap contains it (after graphData reloads)
-  useEffect(() => {
-    if (pendingOpenStem && state.nodeMap.has(pendingOpenStem)) {
-      state.openNote(pendingOpenStem, false)
-      state.setViewMode('read')
-      // One-shot handoff: the request is consumed as soon as the reloaded graph
-      // contains the new note, so it cannot be derived during render.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPendingOpenStem(null)
-    }
-  }, [pendingOpenStem, state])
 
   return (
     <main suppressHydrationWarning style={{
@@ -298,7 +294,7 @@ export default function Home() {
             wsStatus={wsStatus}
             totalNotes={totalFiles}
             selectedVault={state.selectedVault}
-            onSelectVault={state.setSelectedVault}
+            onSelectVault={handleSelectVault}
           />
 
           {/* Body: sidebar + content */}

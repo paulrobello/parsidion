@@ -196,4 +196,43 @@ describe('ReadingPane', () => {
       expect(p.onDelete).toHaveBeenCalledWith('my-note', 'Patterns/my-note.md')
     })
   })
+
+  test('watcher refresh while editing flags externally modified without reloading', async () => {
+    const user = userEvent.setup()
+    const p = makeHandlers()
+    const { rerender } = render(
+      <ReadingPane
+        node={NODE}
+        nodes={[NODE]}
+        fetchContent={p.fetchContent}
+        onSave={p.onSave}
+        onDelete={p.onDelete}
+        onNavigate={p.onNavigate}
+        onOpenHistory={p.onOpenHistory}
+        refreshTrigger={0}
+      />,
+    )
+    await screen.findByText('My Note')
+    expect(p.fetchContent).toHaveBeenCalledTimes(1)
+    await user.click(await screen.findByTitle('Edit note (⌘E)'))
+    // A file-watcher event bumps refreshTrigger; while editing this must flag
+    // the note instead of discarding the in-progress edit with a reload.
+    rerender(
+      <ReadingPane
+        node={NODE}
+        nodes={[NODE]}
+        fetchContent={p.fetchContent}
+        onSave={p.onSave}
+        onDelete={p.onDelete}
+        onNavigate={p.onNavigate}
+        onOpenHistory={p.onOpenHistory}
+        refreshTrigger={1}
+      />,
+    )
+    expect(await screen.findByText(/modified externally/)).toBeDefined()
+    expect(p.fetchContent).toHaveBeenCalledTimes(1)
+    // Leaving edit mode clears the flag.
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByText(/modified externally/)).toBeNull()
+  })
 })

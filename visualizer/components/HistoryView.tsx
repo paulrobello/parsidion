@@ -36,12 +36,23 @@ export function HistoryView({ stem, notePath, node, vault, onClose }: Props) {
 
   const [diffMode, setDiffMode] = useState<DiffMode>('split')
 
-  // Load commit history on mount; abort stale in-flight requests when stem/notePath/vault changes
-  useEffect(() => {
-    // The loading flag must flip before the fetch starts so a stale commit
-    // list is never shown for the new note; this is a fetch-effect, not derived state.
-    setLoadingCommits(true) // eslint-disable-line react-hooks/set-state-in-effect
+  // Reset per-note state the render the note identity changes (adjust-during-render,
+  // React docs): the stale commit list must not flash under the new note's header,
+  // and the loading flag must be up before the fetch effect starts. The effects
+  // below then only fetch — their bodies never set state synchronously.
+  const [prevNoteKey, setPrevNoteKey] = useState({ stem, notePath, vault })
+  if (prevNoteKey.stem !== stem || prevNoteKey.notePath !== notePath || prevNoteKey.vault !== vault) {
+    setPrevNoteKey({ stem, notePath, vault })
+    setCommits([])
     setCommitsError(null)
+    setFromHash(null)
+    setToHash(null)
+    setLoadingCommits(true)
+    setLoadingDiff(false)
+  }
+
+  // Load commit history; abort stale in-flight requests when the note changes
+  useEffect(() => {
     const controller = new AbortController()
     const params = new URLSearchParams()
     if (notePath) params.set('path', notePath)
@@ -53,10 +64,12 @@ export function HistoryView({ stem, notePath, node, vault, onClose }: Props) {
         if (data.error) { setCommitsError(data.error as string); return }
         const list: CommitEntry[] = data.commits ?? []
         setCommits(list)
-        // Default: FROM = latest (index 0), TO = previous (index 1)
+        // Default: FROM = latest (index 0), TO = previous (index 1). A complete
+        // pair means the diff fetch below starts — raise its loading flag here.
         if (list.length >= 2) {
           setFromHash(list[0].hash)
           setToHash(list[1].hash)
+          setLoadingDiff(true)
         } else if (list.length === 1) {
           setFromHash(list[0].hash)
           setToHash(null)
@@ -67,14 +80,13 @@ export function HistoryView({ stem, notePath, node, vault, onClose }: Props) {
     return () => controller.abort()
   }, [stem, notePath, vault])
 
-  // Fetch diff whenever from/to changes; abort stale in-flight requests
+  // Fetch diff whenever a complete FROM/TO pair is selected; abort stale
+  // in-flight requests. loadingDiff is raised at selection time (handlers below
+  // and the history callback above), so the stale pair's diff stays covered by
+  // the loading/placeholder branches instead of being cleared synchronously.
   useEffect(() => {
-    // Clearing the diff when a side is unselected must be synchronous with the
-    // selection change, or the previous pair's diff flashes under the new header.
-    if (!fromHash || !toHash) { setRawDiff(''); return } // eslint-disable-line react-hooks/set-state-in-effect
+    if (!fromHash || !toHash) return
     const controller = new AbortController()
-    setLoadingDiff(true)
-    setDiffError(null)
     const params = new URLSearchParams()
     if (notePath) params.set('path', notePath)
     else params.set('stem', stem)
@@ -97,15 +109,23 @@ export function HistoryView({ stem, notePath, node, vault, onClose }: Props) {
   const filename = useMemo(() => node?.path.split('/').pop() ?? `${stem}.md`, [node?.path, stem])
 
   const handleSetFrom = useCallback((hash: string) => {
+    if (hash === fromHash) return
+    const clearedTo = hash === toHash
     setFromHash(hash)
     // If new FROM matches current TO, clear TO
-    if (hash === toHash) setToHash(null)
-  }, [toHash])
+    if (clearedTo) setToHash(null)
+    setLoadingDiff(!clearedTo && toHash !== null)
+    setDiffError(null)
+  }, [fromHash, toHash])
 
   const handleSetTo = useCallback((hash: string) => {
+    if (hash === toHash) return
+    const clearedFrom = hash === fromHash
     setToHash(hash)
-    if (hash === fromHash) setFromHash(null)
-  }, [fromHash])
+    if (clearedFrom) setFromHash(null)
+    setLoadingDiff(!clearedFrom && fromHash !== null)
+    setDiffError(null)
+  }, [fromHash, toHash])
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', fontFamily: "'JetBrains Mono', monospace" }}>

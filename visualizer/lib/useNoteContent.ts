@@ -95,16 +95,21 @@ export function useNoteContent({
     return () => { cancelled = true }
   }, [noteKey, fetchContent])
 
+  // A watcher refresh while editing flags the note externally modified instead
+  // of reloading. The flag is set during render (React's adjust-during-render
+  // pattern) keyed on the trigger bump, so it lands in the same commit as the
+  // bump and no effect body needs to set state synchronously. The flag is
+  // cleared by the owner on save/reload, so it is event state, not derived.
+  const [prevRefreshTrigger, setPrevRefreshTrigger] = useState(refreshTrigger)
+  if (prevRefreshTrigger !== refreshTrigger) {
+    setPrevRefreshTrigger(refreshTrigger)
+    if (noteId !== null && isEditing) setExternallyModified(true)
+  }
+
   useEffect(() => {
     const { noteId, notePath, isEditing, startTransition, scrollRef } = latest.current
     if (refreshTrigger === 0 || noteId === null) return
-    if (isEditing) {
-      // A watcher event while editing must flag the note immediately; the flag
-      // is cleared by the owner on save/reload, so it is event state, not derived.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setExternallyModified(true)
-      return
-    }
+    if (isEditing) return
     savedScrollRef.current = scrollRef.current?.scrollTop ?? 0
     let cancelled = false
     startTransition(async () => {
