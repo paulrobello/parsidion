@@ -7,11 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-07
+
+### Added
+- **`vault-rules` CLI (`ENH-070`)** — review, approve, demote and retire the AI-written rule notes that 0.36.0 made inert: `list` shows every rule with its active/inert status, `match "<prompt>"` / `match --path FILE` preview what would fire, `show STEM` inspects one rule, and `approve`/`demote`/`retire --execute` flip a rule's review status and rebuild the target vault's index. Active/inert classification is single-sourced in `core.rule_triggers.rule_status()`, shared by the hook loaders and the CLI.
+- **Unmocked runtime-path smoke gate (`ENH-069`)** — `make smoke` (in `make checkall-ci` and a new CI `smoke` job) runs the real external entry points against a disposable vault under a temp `HOME`: the script paths parsidion-mcp and the visualizer hard-code, the MCP `vault_health`/`vault_doctor`/`rebuild_index` tools, the visualizer `/api/search` and `/api/health` routes, and the installer's hook registrations (timeouts must be seconds, 1..600, and hook scripts must exist). It fails on f9e8987, where ARC-301 and QA-301 were both live defects that mocked unit tests missed. `make test` now ignores `tests/smoke`.
+
 ### Changed
 - **Visualizer fetch effects restructured (QA-307 follow-up)** — all seven `react-hooks/set-state-in-effect` suppressions are gone: the vault-switch overlay is raised by the Toolbar's selection event, the new-note tab opens directly from the creation event (the `pendingOpenStem` effect handoff is deleted), HistoryView resets per-note state during render on note-identity change and raises the diff-loading flag at selection time, UnifiedSearch keys semantic results/errors/loading by query (a keystroke invalidates stale hits by derivation), `useVaultFiles` resets the connection status during render on vault change, and `useNoteContent` flags the externally-modified banner during render on a watcher bump while editing. New render tests cover HistoryView's note-switch reset, UnifiedSearch's query-keyed derivation, and the editing flag.
 
-### Added
-- **Unmocked runtime-path smoke gate (`ENH-069`)** — `make smoke` (in `make checkall-ci` and a new CI `smoke` job) runs the real external entry points against a disposable vault under a temp `HOME`: the script paths parsidion-mcp and the visualizer hard-code, the MCP `vault_health`/`vault_doctor`/`rebuild_index` tools, the visualizer `/api/search` and `/api/health` routes, and the installer's hook registrations (timeouts must be seconds, 1..600, and hook scripts must exist). It fails on f9e8987, where ARC-301 and QA-301 were both live defects that mocked unit tests missed. `make test` now ignores `tests/smoke`.
+- **Bounded embeddings-spawn wait (`ENH-071`)** — `update_index.py` replaces the fixed 1-second sleep after spawning the background embeddings run with a bounded wait that returns the moment a fast-failing child dies at import: measured 1.154 s → 0.091 s (12.7×) on the fast-fail path, healthy-spawn path unchanged within noise. The regression test's fast-fail ceiling now derives from `_EMBED_SPAWN_GRACE_S` so it scales with the constant instead of flaking under host load.
+
+### Fixed
+- **Multi-vault callers read the vault being acted on (`ENH-072`)** — seven callers that held a resolved vault but still read the default vault's paths/config are fixed (session-start context builder, vault-review, stats dashboard hooks, vault-export note collection, doctor daily notes, search backend/config reads, update-index pid file), and `tests/test_vault_threading_gate.py` fails on any argument-less `resolve_vault()` call outside an allowlist. A cross-vault isolation test proves a `--vault A` run leaves the default vault untouched.
 
 ## [0.36.0] - 2026-12-07
 

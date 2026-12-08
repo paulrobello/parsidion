@@ -8,7 +8,7 @@ A second brain for coding agents -- a markdown knowledge vault that gives AI cod
 
 Parsidion replaces fragile, tool-specific memory with a richly organized markdown vault. Runtime adapters load relevant context at startup, capture durable learnings from sessions, and snapshot working state before compaction where supported. A research agent saves structured findings, and an AI-powered summarizer generates vault notes from session transcripts.
 
-> **New in 0.36.0:** Security and data-integrity hardening from the 2026-12-06 audit — AI-written rule notes are inert until reviewed, the visualizer only serves note paths, `claude -p` calls run toolless, hook timeouts are actually enforced (seconds, not milliseconds), and writer CLIs fail closed on a rejected vault override. See the [Changelog](CHANGELOG.md).
+> **New in 0.37.0:** A `vault-rules` CLI to review the AI-written rule notes that 0.36.0 made inert — list, preview what fires, approve/demote/retire — plus an unmocked runtime-path smoke gate in the release gate and faster index rebuilds. See the [Changelog](CHANGELOG.md).
 
 ![Parsidion Architecture](https://raw.githubusercontent.com/paulrobello/parsidion/main/docs/parsidion-architecture.png)
 
@@ -682,7 +682,7 @@ See [docs/VAULT_SYNC.md](docs/VAULT_SYNC.md) for the full setup guide and troubl
 
 ## Changelog
 
-Latest release: **0.36.0** (security/data-integrity hardening from the 2026-12-06 audit: AI rule-note injection closed, visualizer path restriction, toolless `claude -p`, enforced hook timeouts, fail-closed writer CLIs, and retired import shims). See [CHANGELOG.md](CHANGELOG.md) for a detailed list of changes in each release.
+Latest release: **0.37.0** (`vault-rules` CLI for reviewing AI-written rule notes, unmocked runtime-path smoke gate in `make checkall-ci`, bounded embeddings-spawn wait for faster index rebuilds, and multi-vault reads that follow the vault being acted on). See [CHANGELOG.md](CHANGELOG.md) for a detailed list of changes in each release.
 
 ## Contributing
 
