@@ -440,7 +440,15 @@ def test_fast_failing_embed_child_returns_promptly_and_reports_failed_to_start(
     elapsed = time.monotonic() - start
     assert exc.value.code != 0
     assert "FAILED to start" in capsys.readouterr().err
-    assert elapsed < 0.3, f"fast-failing child took {elapsed:.3f}s"
+    # Bound-relative ceiling (cc-router timing-margins rule): absolute
+    # milliseconds flake under load — measured 0.327s at 1-min load ~80 and
+    # 0.500s at ~103 against the old 0.3s ceiling, while healthy runs land
+    # ~0.1-0.3s. The regression this test guards is waiting the full grace
+    # (>= 1.0s), so anything well under the grace still catches it.
+    prompt_ceiling = update_index._EMBED_SPAWN_GRACE_S * 0.75
+    assert elapsed < prompt_ceiling, (
+        f"fast-failing child took {elapsed:.3f}s (ceiling {prompt_ceiling:.2f}s)"
+    )
 
 
 def test_embed_spawn_wait_uses_bounded_grace_and_reports_background(
