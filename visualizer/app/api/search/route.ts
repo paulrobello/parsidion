@@ -32,8 +32,8 @@ export const GET = withApi(async (req: NextRequest) => {
 
   const started = Date.now()
   try {
-    const results = await runVaultSearch(vaultPath, q, top, { signal: req.signal })
-    return NextResponse.json({ results, tookMs: Date.now() - started })
+    const { results, degraded } = await runVaultSearch(vaultPath, q, top, { signal: req.signal })
+    return NextResponse.json({ results, degraded, tookMs: Date.now() - started })
   } catch (err) {
     if (err instanceof SearchBusyError) {
       return NextResponse.json({ error: 'Search busy — try again in a moment' }, { status: 429 })

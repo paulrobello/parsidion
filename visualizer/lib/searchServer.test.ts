@@ -29,7 +29,8 @@ afterEach(() => {
 describe('runVaultSearch', () => {
   test.skipIf(!uvAvailable)('maps rows and strips the vault prefix from paths', async () => {
     useFixture('ok')
-    const results = await runVaultSearch('/tmp/fakevault', 'hello world', 8)
+    const { results, degraded } = await runVaultSearch('/tmp/fakevault', 'hello world', 8)
+    expect(degraded).toBe(false)
     expect(results.length).toBe(2)
     expect(results[0].stem).toBe('note-alpha')
     expect(results[0].path).toBe('Patterns/note-alpha.md')
@@ -40,8 +41,26 @@ describe('runVaultSearch', () => {
 
   test.skipIf(!uvAvailable)('a leading-dash query survives as the positional argument', async () => {
     useFixture('ok')
-    const results = await runVaultSearch('/tmp/fakevault', '-not a flag', 8)
+    const { results } = await runVaultSearch('/tmp/fakevault', '-not a flag', 8)
     expect(results[0].summary).toBe('-not a flag')
+  }, 20000)
+
+  test.skipIf(!uvAvailable)('degrades to a literal grep fallback when embeddings are missing', async () => {
+    useFixture('noemb')
+    const { results, degraded } = await runVaultSearch('/tmp/fakevault', 'c++ (wip)', 8)
+    expect(degraded).toBe(true)
+    // The query reached the grep stub as an escaped literal pattern, and the
+    // row was mapped through the shared row mapper (vault prefix stripped).
+    expect(results.length).toBe(1)
+    expect(results[0].summary).toBe('c\\+\\+ \\(wip\\)')
+    expect(results[0].path).toBe('Patterns/note-alpha.md')
+    expect(results[0].score).toBe(0) // grep rows carry score null; mapped to 0
+  }, 20000)
+
+  test.skipIf(!uvAvailable)('a failed grep fallback still rejects with SearchFailedError', async () => {
+    useFixture('noemb-fail')
+    await expect(runVaultSearch('/tmp/v', 'q', 8))
+      .rejects.toBeInstanceOf(SearchFailedError)
   }, 20000)
 
   test('missing script rejects with ScriptMissingError', async () => {

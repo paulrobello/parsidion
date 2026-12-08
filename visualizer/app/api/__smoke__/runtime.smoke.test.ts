@@ -63,6 +63,7 @@ suite('ENH-069 visualizer runtime smoke', () => {
   const saved: Record<string, string | undefined> = {}
   let home = ''
   let vault = ''
+  let vaultDegraded = ''
 
   beforeAll(() => {
     // Resolve uv's real cache/python dirs before HOME moves so the temp HOME
@@ -92,13 +93,41 @@ suite('ENH-069 visualizer runtime smoke', () => {
     // search.backend: none keeps this hermetic — with the default "auto" the
     // semantic path 502s on hosts with neither parsight nor embeddings.db, and
     // on a parsight-enabled host it silently served via the daemon instead.
+    // (The degraded-path suite below now covers the default-auto vault, so
+    // this vault pins "none" only to keep the plain search test deterministic
+    // on every host, parsight daemon or not.)
     fs.writeFileSync(
       path.join(vault, 'config.yaml'),
       'git:\n  auto_commit: false\nembeddings:\n  enabled: false\nsearch:\n  backend: none\n',
     )
+    // Degraded-path fixture vault: default search backend (auto), no
+    // embeddings.db, and parsight.enabled: false so the parsight probe can
+    // never serve on a parsight-enabled host — the exact condition the
+    // degradation contract exists for.
+    vaultDegraded = path.join(home, 'vault-degraded')
+    for (const folder of ['Patterns', 'Debugging']) {
+      fs.mkdirSync(path.join(vaultDegraded, folder), { recursive: true })
+    }
+    fs.writeFileSync(
+      path.join(vaultDegraded, 'Patterns', 'worker-pool-backoff.md'),
+      NOTE('pattern', 'worker-pool, backoff', 'Worker pool backoff',
+        'Use exponential backoff with jitter in the worker pool.', 'sqlite-lock-retry'),
+    )
+    fs.writeFileSync(
+      path.join(vaultDegraded, 'Debugging', 'sqlite-lock-retry.md'),
+      NOTE('debugging', 'sqlite, locking', 'SQLite lock retry',
+        'A locked database is fixed by a busy timeout plus bounded retry.', 'worker-pool-backoff'),
+    )
+    fs.writeFileSync(
+      path.join(vaultDegraded, 'config.yaml'),
+      'git:\n  auto_commit: false\nparsight:\n  enabled: false\n',
+    )
     const cfg = path.join(home, '.config', 'parsidion')
     fs.mkdirSync(cfg, { recursive: true })
-    fs.writeFileSync(path.join(cfg, 'vaults.yaml'), `default: smoke\nvaults:\n  smoke: ${vault}\n`)
+    fs.writeFileSync(
+      path.join(cfg, 'vaults.yaml'),
+      `default: smoke\nvaults:\n  smoke: ${vault}\n  smoke-degraded: ${vaultDegraded}\n`,
+    )
 
     process.env.HOME = home
     for (const key of ['XDG_CONFIG_HOME', 'VAULT_ROOT', 'CLAUDE_VAULT', 'VISUALIZER_TOKEN', 'PARSIDION_SCRIPTS_DIR']) {
@@ -140,8 +169,17 @@ suite('ENH-069 visualizer runtime smoke', () => {
   it('GET /api/search runs vault_search.py against the fixture vault', async () => {
     const res = await searchGET(makeRequest('/api/search?q=backoff'))
     expect(res.status).toBe(200)
-    const body = (await res.json()) as { results: unknown[] }
+    const body = (await res.json()) as { results: unknown[]; degraded: boolean }
     expect(Array.isArray(body.results)).toBe(true)
+    expect(body.degraded).toBe(false)
+  }, 240_000)
+
+  it('GET /api/search degrades to grep on a vault without embeddings.db', async () => {
+    const res = await searchGET(makeRequest('/api/search?q=backoff&vault=smoke-degraded'))
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { results: { path: string }[]; degraded: boolean }
+    expect(body.degraded).toBe(true)
+    expect(body.results.some(r => r.path.includes('worker-pool-backoff'))).toBe(true)
   }, 240_000)
 
   it('GET /api/health runs the vault health report', async () => {

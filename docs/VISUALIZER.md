@@ -426,7 +426,7 @@ Activated with **⌘K** — four modes selectable by prefix:
 - Click → open in current tab; Cmd+click → new tab
 - In Graph mode: opening a result flies camera to that node
 - Lexical modes are served from `graph.json` with no server round-trips; `?semantic` calls `GET /api/search`
-- Semantic mode requires the parsidion scripts to be installed (or a source checkout); when the backend is unavailable the dropdown shows an error row and the lexical modes keep working. Results are limited to notes present in `graph.json`.
+- Semantic mode requires the parsidion scripts to be installed (or a source checkout); when no backend can serve the query (no `embeddings.db`, no parsight daemon) the route degrades to literal body-text grep and the dropdown shows those matches instead of an error row (see the degradation contract under the API reference). Genuine failures (spawn error, timeout) still surface as an error row, and the lexical modes keep working. Results are limited to notes present in `graph.json`.
 
 ### Keyboard Shortcuts
 
@@ -832,8 +832,11 @@ The server retains up to 8 historical snapshots per vault in module scope (keyed
 | `top` | number | No | Max results, clamped 1–20 (default 8) |
 | `vault` | string | No | Vault name (from vaults.yaml) |
 
-**Response (200):** `{ results: [{ stem, title, folder, path, tags, note_type, score, summary }], tookMs }` — `path` is vault-relative.
-**Errors:** 400 invalid query/vault · 429 concurrent-search limit · 502 search failed · 503 `vault_search.py` not found.
+**Response (200):** `{ results: [{ stem, title, folder, path, tags, note_type, score, summary }], degraded: boolean, tookMs }` — `path` is vault-relative.
+
+**Degradation contract:** when the vault has no `embeddings.db` and no parsight daemon serves it, the route does **not** fail. It falls back to `vault_search.py` standalone grep mode, which scans note bodies directly (no index needed) and returns literal substring matches. Degraded responses carry `degraded: true` and differ from semantic results in three ways: only note **bodies** are searched (a title-only match is found only if the body contains the term), the query is matched as a **literal string** (regex metacharacters are escaped, not interpreted), and results are in vault-walk order rather than relevance order (scores are reported as 0). The scan is capped at 200 notes with results sliced to `top`. `degraded: false` means a real backend (parsight or embeddings) served the query, including empty-result responses. Run `uv run --no-project ~/.claude/skills/parsidion/scripts/build_embeddings.py` in the vault (or start parsight) to restore full semantic search.
+
+**Errors:** 400 invalid query/vault · 429 concurrent-search limit · 502 search failed (spawn failure, timeout, or unparseable output — including a failed grep fallback) · 503 `vault_search.py` not found.
 
 **`GET /api/files`** — Returns the complete vault file tree.
 
