@@ -685,7 +685,7 @@
           "docs/api/visualizer/interfaces/useSigmaInstance.UseSigmaInstanceOptions.html"
         ],
         "createdAt": "2026-11-25T16:18:08.479Z",
-        "reason": "typedoc stock template output, not hand-designed UI: docs/api is a gitignored generated artifact (ARC-206), padding/heading structure are typedoc defaults \u2014 agent triage 2026-11-25"
+        "reason": "typedoc stock template output, not hand-designed UI: docs/api is a gitignored generated artifact (ARC-206), padding/heading structure are typedoc defaults — agent triage 2026-11-25"
       },
       {
         "rule": "skipped-heading",
@@ -694,7 +694,7 @@
           "docs/api/visualizer/interfaces/useSigmaInstance.UseSigmaInstanceOptions.html"
         ],
         "createdAt": "2026-11-25T16:18:08.498Z",
-        "reason": "typedoc stock template output, not hand-designed UI: docs/api is a gitignored generated artifact (ARC-206), heading hierarchy is typedoc's default theme \u2014 agent triage 2026-11-25"
+        "reason": "typedoc stock template output, not hand-designed UI: docs/api is a gitignored generated artifact (ARC-206), heading hierarchy is typedoc's default theme — agent triage 2026-11-25"
       },
       {
         "rule": "cramped-padding",
@@ -771,9 +771,17 @@
       {
         "rule": "aphoristic-cadence",
         "value": "*",
-        "files": [],
         "createdAt": "2026-12-07T18:26:33.636Z",
         "reason": "generated pdoc/typedoc API pages (make docs-api, gitignored per ARC-206): flagged text is docstring contract prose ('No captured output...' = precise semantics), not authored UI copy - global shape per f9e8987 consolidation (orchestrator, 2026-12-07)"
+      },
+      {
+        "rule": "aphoristic-cadence",
+        "value": "*",
+        "files": [
+          "docs/api/python/parsidion/core/subproc_util.html"
+        ],
+        "createdAt": "2026-12-08T20:23:08.748Z",
+        "reason": "standing repo decision f25fde5 (2026-12-07): aphoristic-cadence on generated pdoc API pages is docstring contract prose (precise semantics like 'No captured output'), not authored UI copy; this page predates the session, attribution unknown - orchestrator triage, release 0.37.0 session"
       }
     ]
   }
