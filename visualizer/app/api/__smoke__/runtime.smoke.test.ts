@@ -89,7 +89,13 @@ suite('ENH-069 visualizer runtime smoke', () => {
       NOTE('debugging', 'sqlite, locking', 'SQLite lock retry',
         'A locked database is fixed by a busy timeout plus bounded retry.', 'worker-pool-backoff'),
     )
-    fs.writeFileSync(path.join(vault, 'config.yaml'), 'git:\n  auto_commit: false\nembeddings:\n  enabled: false\n')
+    // search.backend: none keeps this hermetic — with the default "auto" the
+    // semantic path 502s on hosts with neither parsight nor embeddings.db, and
+    // on a parsight-enabled host it silently served via the daemon instead.
+    fs.writeFileSync(
+      path.join(vault, 'config.yaml'),
+      'git:\n  auto_commit: false\nembeddings:\n  enabled: false\nsearch:\n  backend: none\n',
+    )
     const cfg = path.join(home, '.config', 'parsidion')
     fs.mkdirSync(cfg, { recursive: true })
     fs.writeFileSync(path.join(cfg, 'vaults.yaml'), `default: smoke\nvaults:\n  smoke: ${vault}\n`)
