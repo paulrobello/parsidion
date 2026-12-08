@@ -105,7 +105,7 @@ visualizer-check:
 # Skips (exit 0 + stderr warning) when parsight is unavailable or its index is
 # stale/partial, so hosts without parsight (CI) and catch-up indexing stay green.
 doc-links-check:
-	python scripts/check_doc_links.py
+	uv run --no-project python scripts/check_doc_links.py
 
 # Run all checks in sequence: format check, lint, typecheck, test
 checkall: fmt-check lint typecheck test test-graph test-search visualizer-check checkall-mcp config-docs-check doc-links-check
