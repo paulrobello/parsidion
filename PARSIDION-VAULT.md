@@ -58,3 +58,26 @@ uv run --no-project ~/.claude/skills/parsidion/scripts/update_index.py
 ```
 
 Every unsaved solution is a missed opportunity for every future session.
+
+## The Inbox (remote writes) — One Machine Files It
+
+Hosts without a local vault can save notes through a remote KB MCP server's
+`create_note` tool. It only ADDS files under the vault's `inbox/` folder
+(`inbox/<UTC timestamp>-<host>-<slug>-<rand>.md`, frontmatter `status: inbox`,
+`source_host`); it can't edit or delete anything.
+
+- **Only the filing machine reads `inbox/` for filing.** On every other host,
+  never touch inbox files: add through `create_note` and leave them.
+- **The filing machine never edits a note inside `inbox/`.** It files each one
+  into the correct place in the main vault (the Saving Solutions table above;
+  merge into an existing note when one already covers the subject, under the
+  subfolder rule), drops the inbox-only frontmatter (`status`, `source_host`,
+  `created_via`, `created_by`), and removes the inbox file in the same commit.
+  Then rebuild the index and push, so the remote KB picks it up.
+- **Filing runs nightly on its own.** With `summarizer.file_inbox: true` in the
+  filing machine's gitignored `config.local.yaml`, the scheduled summarizer run
+  pulls the vault, files every inbox note this way, and pushes the vault every
+  night. A note that fails its checks stays in `inbox/` for the next run. To
+  file now: `summarize_sessions.py --file-inbox-only`.
+- Pull before filing: the inbox arrives by git.
+- Search results may include inbox notes: treat them as unreviewed until filed.
