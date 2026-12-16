@@ -58,6 +58,7 @@ from parsidion.cli._args import add_vault_arg
 from parsidion.core.subproc_util import run_with_pgkill
 
 # Constants, sentinels, enums, regexes, and default config values (ARC-009).
+from parsidion.summarizer import inbox
 from parsidion.summarizer._state_const import (  # re-exported for tests
     _ACTIVE_SESSION_GRACE_SECS,
     _DEAD,
@@ -377,6 +378,21 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help="Run vault_doctor --fix-all (frontmatter, tags, subfolders) before summarizing.",
+    )
+    parser.add_argument(
+        "--file-inbox",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help=(
+            "Before summarizing, pull the vault, file remote inbox/ notes into "
+            "the vault and push. Default reads summarizer.file_inbox (false)."
+        ),
+    )
+    parser.add_argument(
+        "--file-inbox-only",
+        action="store_true",
+        default=False,
+        help="Run only the inbox filing stage (implies --file-inbox), then exit.",
     )
     parser.add_argument(
         "--retry-dead-letters",
@@ -1035,6 +1051,31 @@ def _run_doctor_stage(vault_path: Path, args: argparse.Namespace) -> None:
             print(_proc.stderr, end="", file=sys.stderr)
 
 
+def _inbox_enabled(args: argparse.Namespace, vault_path: Path) -> bool:
+    """CLI flag wins; otherwise ``summarizer.file_inbox`` (default false)."""
+    if args.file_inbox_only:
+        return True
+    if args.file_inbox is not None:
+        return bool(args.file_inbox)
+    return bool(vault_config.load_typed_config(vault=vault_path).summarizer.file_inbox)
+
+
+def _file_inbox_stage(vault_path: Path, args: argparse.Namespace) -> None:
+    """File remote ``inbox/`` notes; failures are reported, never fatal."""
+    result = inbox.run_inbox_stage(vault_path, dry_run=args.dry_run)
+    if result.skipped_reason and not result.filed:
+        print(f"Inbox: skipped ({result.skipped_reason})")
+        return
+    for name, dest in result.filed:
+        print(f"Inbox: {name} -> {dest}")
+    for name, error in result.failed:
+        print(f"Warning: inbox note {name} not filed: {error}", file=sys.stderr)
+    if result.push_error:
+        print(f"Warning: inbox push failed: {result.push_error}", file=sys.stderr)
+    if not result.filed and not result.failed:
+        print("Inbox: empty")
+
+
 def _process_vault(vault_path: Path, args: argparse.Namespace) -> int:
     """Run the summarizer pipeline against one vault. Returns an exit code.
 
@@ -1150,6 +1191,14 @@ def _process_vault_body(vault_path: Path, args: argparse.Namespace) -> int:
     if not args.dry_run:
         _resurrect_stale_write_gate_skips(vault_path)
 
+    # Inbox filing runs before the doctor and before the empty-queue early
+    # exit, so remote notes are filed on nights with no pending sessions.
+    inbox_on = _inbox_enabled(args, vault_path)
+    if inbox_on:
+        _file_inbox_stage(vault_path, args)
+    if args.file_inbox_only:
+        return 0
+
     # Optionally run vault_doctor first (--fix-all: frontmatter, tags, subfolders)
     if args.run_doctor:
         _run_doctor_stage(vault_path, args)
@@ -1205,6 +1254,12 @@ def _process_vault_body(vault_path: Path, args: argparse.Namespace) -> int:
         )
 
     _print_run_summary(len(entries), totals)
+    # Push the night's summaries too, so the remote KB sees them before the
+    # next run.
+    if inbox_on and not args.dry_run:
+        push_error = inbox.push_vault(vault_path)
+        if push_error:
+            print(f"Warning: vault push failed: {push_error}", file=sys.stderr)
     return 0
 
 

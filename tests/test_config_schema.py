@@ -139,6 +139,7 @@ GOLDEN_SCHEMA: dict[str, dict[str, tuple[type, ...]]] = {
         "dedup_threshold": (float, int),
         "dead_letter_retention_days": (int,),
         "doctor_timeout": (int,),
+        "file_inbox": (bool,),
         "rebuild_graph": (bool,),
         "graph_include_daily": (bool,),
         "graph_incremental": (bool,),

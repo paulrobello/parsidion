@@ -761,6 +761,13 @@ class SummarizerConfig:
             "read_by": "summarize_sessions.py",
         },
     )
+    file_inbox: bool = field(
+        default=False,
+        metadata={
+            "doc": "Pull the vault, file remote inbox/ notes into the vault, then push (set only on the one filing machine, in config.local.yaml)",
+            "read_by": "summarize_sessions.py",
+        },
+    )
     rebuild_graph: bool = field(
         default=False,
         metadata={

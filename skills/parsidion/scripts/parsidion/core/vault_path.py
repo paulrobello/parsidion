@@ -101,7 +101,14 @@ VAULT_DIRS: list[str] = [
     "Templates",
     "History",
 ]
-EXCLUDE_DIRS: set[str] = {".obsidian", "Templates", ".git", ".trash", "TagsRoutes"}
+EXCLUDE_DIRS: set[str] = {
+    ".obsidian",
+    "Templates",
+    ".git",
+    ".trash",
+    "TagsRoutes",
+    "inbox",
+}
 
 EMBEDDINGS_DB_FILENAME: str = "embeddings.db"
 
