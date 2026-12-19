@@ -283,6 +283,8 @@ class TestVaultResolutionVectors:
             "claude-vault-env-ignored-typescript",
             "config-default-beats-vault-root-typescript",
             "vault-root-fallback-no-default-typescript",
+            "default-alias-resolves-to-default-vault",
+            "default-alias-honors-vault-root",
         }, (
             "TypeScript-only vector set changed; update this assertion to "
             "acknowledge the new exclusion (or make the vector shared)."
@@ -468,6 +470,39 @@ class TestResolveVaultServer:
             vaults_yaml=f"vaults:\n  myvault: {named}\n",
         )
         assert vault_path.resolve_vault_server(str(named)).resolve() == named.resolve()
+
+    def test_default_alias_resolves_to_default_vault(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The vaults route lists the default vault as "default" when it is
+        not itself registered; that reference must resolve to the default."""
+        _server_env(tmp_path, monkeypatch)
+        assert (
+            vault_path.resolve_vault_server("default").resolve()
+            == (tmp_path / "ParsidionVault").resolve()
+        )
+
+    def test_default_alias_shadowed_by_named_vault(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        named = tmp_path / "shadowed-vault"
+        named.mkdir()
+        _server_env(
+            tmp_path,
+            monkeypatch,
+            vaults_yaml=f"vaults:\n  default: {named}\n",
+        )
+        assert vault_path.resolve_vault_server("default").resolve() == named.resolve()
+
+    def test_default_alias_honors_vault_root(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The alias rides the same precedence chain as no-reference default."""
+        _server_env(tmp_path, monkeypatch)
+        custom = tmp_path / "custom-vault"
+        custom.mkdir()
+        monkeypatch.setenv("VAULT_ROOT", str(custom))
+        assert vault_path.resolve_vault_server("default").resolve() == custom.resolve()
 
     def test_unknown_name_rejected(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -22,20 +22,21 @@ export const GET = withApi(async () => {
     isDefault: v.path === defaultVaultPath
   }))
 
-  // If no named vaults, include the default vault as "default"
-  if (vaults.length === 0) {
-    vaults.push({
-      name: 'default',
+  // The default vault must stay reachable in the switcher: when it is not
+  // itself a named vault, list it under the resolver's ``default`` alias
+  // (the UI sends vault=default and the resolver accepts that reference).
+  // When a registered vault named "default" shadows the alias, address the
+  // default vault by its path instead -- the resolver's allowlist accepts
+  // registered named-vault paths and the default-vault path as references.
+  const defaultEntryName = namedVaults.some(v => v.name === 'default')
+    ? defaultVaultPath
+    : 'default'
+  if (!vaults.some(v => v.path === defaultVaultPath)) {
+    vaults.unshift({
+      name: defaultEntryName,
       path: defaultVaultPath,
-      isDefault: true
+      isDefault: true,
     })
-  }
-
-  // Ensure at least one vault is marked as default
-  const hasDefault = vaults.some(v => v.isDefault)
-  if (!hasDefault && vaults.length > 0) {
-    // Mark the first one as default if none match the default path
-    vaults[0].isDefault = true
   }
 
   return NextResponse.json({

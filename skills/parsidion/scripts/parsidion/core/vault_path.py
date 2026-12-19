@@ -1009,8 +1009,11 @@ def resolve_vault_server(reference: str | None = None) -> Path:
     the TS side are thin subprocess callers over this function.
 
     Resolution is an allowlist: *reference* must match either (a) a named vault
-    registered in ``vaults.yaml`` or (b) the default vault by its own path.
-    With no *reference* the default vault is returned -- honoring the
+    registered in ``vaults.yaml`` or (b) the default vault by its own path, or
+    (c) the ``'default'`` alias naming the default vault (the visualizer's
+    vault switcher lists the default vault under this name when it is not
+    itself registered; a registered vault literally named ``default`` shadows
+    the alias). With no *reference* the default vault is returned -- honoring the
     vaults.yaml top-level ``default:`` key (ARC-019), then the ``VAULT_ROOT``
     environment override as a fallback, then the filesystem default. The
     ``cwd/.claude/vault`` and ``CLAUDE_VAULT`` channels of
@@ -1033,6 +1036,18 @@ def resolve_vault_server(reference: str | None = None) -> Path:
 
     # Default vault (no reference).
     if not reference:
+        try:
+            resolved = default.expanduser().resolve()
+        except OSError:
+            resolved = default.expanduser()
+        _validate_vault_path(resolved)
+        return resolved
+
+    # ``'default'`` alias for the default vault. The vaults route lists the
+    # default vault under this name when it is not itself a registered named
+    # vault, so a switcher pick must resolve; a registered vault literally
+    # named "default" shadows the alias.
+    if reference == "default" and "default" not in named:
         try:
             resolved = default.expanduser().resolve()
         except OSError:

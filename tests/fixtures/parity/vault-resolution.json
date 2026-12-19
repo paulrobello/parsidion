@@ -423,6 +423,37 @@
       "cwd_marker_content": "no-such-name",
       "explicit": null,
       "expect": "{TMP}/ParsidionVault"
+    },
+    {
+      "name": "default-alias-resolves-to-default-vault",
+      "applies_to": ["typescript"],
+      "description": "The literal reference \"default\" names the default vault: the visualizer's vault switcher lists the default vault under this name when it is not itself registered, so a switcher pick must resolve. Scoped to typescript because the TS side resolves through resolve_vault_server (which has the alias); the hook-side resolve_vault contract intentionally has no alias (a bare name that misses every channel is an error there).",
+      "env_HOME": "{TMP}",
+      "explicit": "default",
+      "expect": "{TMP}/ParsidionVault"
+    },
+    {
+      "name": "default-alias-shadowed-by-named-vault",
+      "description": "A vault registered in vaults.yaml under the literal name \"default\" wins its own name on both sides: the server resolver skips the alias when the name is registered, and the hook-side resolver resolves the registered name directly.",
+      "env_HOME": "{TMP}",
+      "vaults_yaml": "vaults:\n  default: {TMP}/shadowed\n",
+      "mkdir": [
+        "{TMP}/shadowed"
+      ],
+      "explicit": "default",
+      "expect": "{TMP}/shadowed"
+    },
+    {
+      "name": "default-alias-honors-vault-root",
+      "applies_to": ["typescript"],
+      "description": "The \"default\" alias goes through the same default-vault precedence as no-reference resolution: vaults.yaml default: key, then VAULT_ROOT, then the filesystem default. Here VAULT_ROOT applies. Scoped to typescript: the alias lives in resolve_vault_server only.",
+      "env_HOME": "{TMP}",
+      "env_VAULT_ROOT": "{TMP}/env-root",
+      "mkdir": [
+        "{TMP}/env-root"
+      ],
+      "explicit": "default",
+      "expect": "{TMP}/env-root"
     }
   ]
 }
