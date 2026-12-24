@@ -39,9 +39,11 @@ cp extensions/pi/parsidion/lib/parsidion-status.ts ~/.pi/agent/extensions/lib/pa
 cp extensions/pi/parsidion/lib/scriptRunner.ts ~/.pi/agent/extensions/lib/scriptRunner.ts
 cp extensions/pi/parsidion/lib/transcript.ts ~/.pi/agent/extensions/lib/transcript.ts
 cp extensions/pi/parsidion/lib/promptRecall.ts ~/.pi/agent/extensions/lib/promptRecall.ts
+cp extensions/pi/parsidion/lib/compactRestore.ts ~/.pi/agent/extensions/lib/compactRestore.ts
+cp extensions/pi/parsidion/lib/contextRows.ts ~/.pi/agent/extensions/lib/contextRows.ts
 ```
 
-The lib copies are required: `parsidion.ts` imports `./lib/parsidion-status`, `./lib/scriptRunner`, `./lib/transcript`, and `./lib/promptRecall`, so omitting any lib file produces a broken extension that fails to load.
+The lib copies are required: `parsidion.ts` imports `./lib/parsidion-status`, `./lib/scriptRunner`, `./lib/transcript`, `./lib/promptRecall`, `./lib/compactRestore`, and `./lib/contextRows`, so omitting any lib file produces a broken extension that fails to load.
 
 If the extension cannot find Parsidion scripts automatically, set one of:
 

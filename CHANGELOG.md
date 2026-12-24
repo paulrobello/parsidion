@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **omp 19 loads the extension again** — omp replaced the `pi-tui` component API and refuses any extension importing `@mariozechner/pi-tui`, so vault context, recall and transcript capture were all off under omp. The injected-context message is now a plain `{ render(width) }` rows object (`lib/contextRows.ts`) that omp and pi both accept.
+
 ## [0.37.0] - 2026-12-07
 
 ### Added

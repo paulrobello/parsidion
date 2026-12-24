@@ -14,7 +14,6 @@ import {
 	type SessionShutdownEvent,
 	type SessionStartEvent,
 } from "@mariozechner/pi-coding-agent";
-import { Box, Text } from "@mariozechner/pi-tui";
 
 import {
 	buildAnthropicStatus,
@@ -27,6 +26,7 @@ import {
 	COMPACT_RESTORE_SCRIPT,
 	COMPACT_RESTORE_TIMEOUT_MS,
 } from "./lib/compactRestore";
+import { buildContextRows } from "./lib/contextRows";
 import { buildHookEnv, resolveScriptDir, type HookScriptName } from "./lib/scriptRunner";
 import { isRecord, serializeBranchEntries } from "./lib/transcript";
 
@@ -383,15 +383,7 @@ export default function parsidionVaultExtension(pi: ExtensionAPI) {
 		pi.registerMessageRenderer(VAULT_CONTEXT_MESSAGE_TYPE, (message, { expanded }, theme) => {
 			const details = isRecord(message.details) ? message.details : {};
 			const sources = Array.isArray(details.sources) ? details.sources.map(String) : [];
-			const title = theme.fg("accent", theme.bold("Vault context injected"));
-			const meta = theme.fg("dim", sources.length > 0 ? `sources: ${sources.join(", ")}` : "sources: vault hooks");
-			const lines = String(message.content ?? "").split("\n");
-			const body = expanded ? lines.join("\n") : lines.slice(0, 14).join("\n");
-			const footer = theme.fg("dim", expanded ? "end of vault context" : "expand for full inserted context");
-			const text = [title, meta, "", body, "", footer].join("\n");
-			const box = new Box(1, 1, (t) => theme.bg("customMessageBg", t));
-			box.addChild(new Text(text, 0, 0));
-			return box;
+			return buildContextRows(String(message.content ?? ""), sources, expanded, theme);
 		});
 	}
 
