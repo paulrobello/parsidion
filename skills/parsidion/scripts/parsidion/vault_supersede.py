@@ -15,6 +15,12 @@ Dry-run is the default; ``--execute`` applies. After applying, the vault is
 committed (``git.auto_commit`` aware) and the note_index rebuilt so the
 retirement is live everywhere at once.
 
+A fork whose idea shipped has no replacement note, so forks get a
+replacement-less retirement: ``vault-supersede NOTE --built --reason
+"shipped in <repo> <sha>" --execute`` sets ``status: superseded`` with no
+``superseded_by`` (fork notes only; same retrieval exclusion, same
+``--revert`` restore path).
+
 Frontmatter is re-serialized canonically (same tradeoff the doctor's
 frontmatter repair accepts): YAML comments inside the frontmatter block are
 not preserved; every field value is.
@@ -38,7 +44,11 @@ from parsidion.core.vault_index import (
     parse_frontmatter,
     serialize_frontmatter,
 )
-from parsidion.note_schema import STATUS_SUPERSEDED, validate_status_fields
+from parsidion.note_schema import (
+    _superseded_by_entries,
+    STATUS_SUPERSEDED,
+    validate_status_fields,
+)
 from parsidion.core.vault_path import VaultConfigError, resolve_vault_for_write
 
 _SUPERSEDED_BY_FIELD = "superseded_by"
@@ -105,10 +115,63 @@ def _supersede(
     vault_fs.atomic_write_text(note, new_content)
 
 
+_BUILT_MARKER = "> Built and shipped on "
+
+
+def _supersede_built(note: Path, reason: str, dry_run: bool) -> None:
+    """Retire a fork whose idea shipped: superseded, no replacement note."""
+    content = note.read_text(encoding="utf-8")
+    fm = parse_frontmatter(content)
+    if fm.get("type") != "fork":
+        print(
+            "error: --built applies only to fork notes (type: fork)",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    if _superseded_by_entries(fm.get("superseded_by")):
+        print(
+            "error: note already has superseded_by; use plain supersession",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    fm["status"] = STATUS_SUPERSEDED
+    fm.pop(_SUPERSEDED_BY_FIELD, None)
+    errors = validate_status_fields(fm)
+    if errors:
+        print(
+            "error: refusing to write an inconsistent pair: " + "; ".join(errors),
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+
+    body_line = (
+        f"{_BUILT_MARKER}{datetime.now().strftime('%Y-%m-%d')}: {reason}".rstrip()
+    )
+    print(
+        f"would retire {note.name} as built (status: superseded, no replacement)"
+        if dry_run
+        else f"retiring {note.name} as built (status: superseded, no replacement)"
+    )
+    print(f"would append body line: {body_line}" if dry_run else f"append: {body_line}")
+    if dry_run:
+        return
+
+    new_content = (
+        serialize_frontmatter(fm)
+        + _strip_supersede_lines(get_body(content))
+        + body_line
+        + "\n"
+    )
+    vault_fs.atomic_write_text(note, new_content)
+
+
 def _strip_supersede_lines(body: str) -> str:
     """Drop prior supersession body lines so re-runs do not accumulate them."""
     kept = [
-        line for line in body.splitlines() if not line.startswith("> Superseded by [[")
+        line
+        for line in body.splitlines()
+        if not line.startswith("> Superseded by [[")
+        and not line.startswith(_BUILT_MARKER)
     ]
     return "\n".join(kept).rstrip("\n") + "\n"
 
@@ -161,6 +224,14 @@ def main() -> None:
         help="Why the note is retired; recorded in the body line.",
     )
     parser.add_argument(
+        "--built",
+        action="store_true",
+        help=(
+            "Retire a fork note as built: status superseded with no "
+            "superseded_by (fork notes only). --revert restores."
+        ),
+    )
+    parser.add_argument(
         "--revert",
         action="store_true",
         help="Un-retire: remove status/superseded_by and the body line.",
@@ -180,6 +251,9 @@ def main() -> None:
         raise SystemExit(2) from exc
     note = _require_resolvable(args.note, vault)
 
+    if args.built and args.replacement:
+        print("error: --built takes no replacement note", file=sys.stderr)
+        raise SystemExit(2)
     if args.revert:
         if args.replacement:
             print(
@@ -190,10 +264,14 @@ def main() -> None:
         _revert(note, dry_run=not args.execute)
         if not args.execute:
             return
+    elif args.built:
+        _supersede_built(note, args.reason, dry_run=not args.execute)
+        if not args.execute:
+            return
     else:
         if not args.replacement:
             print(
-                "error: a REPLACEMENT note is required (or pass --revert)",
+                "error: a REPLACEMENT note is required (or pass --revert or --built)",
                 file=sys.stderr,
             )
             raise SystemExit(2)
@@ -205,14 +283,13 @@ def main() -> None:
         if not args.execute:
             return
 
-    vault_fs.git_commit_vault(
-        (
-            f"docs(vault): revert supersession of {note.stem}"
-            if args.revert
-            else f"docs(vault): supersede {note.stem} by {args.replacement}"
-        ),
-        vault=vault,
-    )
+    if args.revert:
+        commit_subject = f"docs(vault): revert supersession of {note.stem}"
+    elif args.built:
+        commit_subject = f"docs(vault): retire {note.stem} as built"
+    else:
+        commit_subject = f"docs(vault): supersede {note.stem} by {args.replacement}"
+    vault_fs.git_commit_vault(commit_subject, vault=vault)
     _rebuild_index(vault)
     print("done.")
 

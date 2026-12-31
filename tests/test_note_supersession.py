@@ -117,6 +117,13 @@ class TestFrontmatterContract:
     def test_unknown_status_value_rejected(self) -> None:
         assert validate_status_fields({"status": "archived"})
 
+    def test_fork_superseded_without_replacement_is_valid(self) -> None:
+        # A built fork has no replacement note; --built writes this disposition.
+        assert validate_status_fields({"type": "fork", "status": "superseded"}) == []
+
+    def test_non_fork_superseded_without_replacement_still_rejected(self) -> None:
+        assert validate_status_fields({"type": "pattern", "status": "superseded"})
+
     def test_canonical_order_contains_fields(self) -> None:
         from parsidion.note_schema import FRONTMATTER_FIELD_ORDER
 
@@ -405,6 +412,86 @@ class TestSupersedeCli:
         _write_note(tmp_vault, "same-note")
         code, out = self._run(tmp_vault, "same-note", "same-note", "--execute")
         assert code == 2
+
+    def _write_fork(self, vault: Path, stem: str) -> Path:
+        note = vault / "Forks" / f"{stem}.md"
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text(
+            "---\ndate: 2026-09-07\ntype: fork\ntags: [vault]\n"
+            'related: ["[[other-note]]"]\n---\n\nFork body.\n',
+            encoding="utf-8",
+        )
+        return note
+
+    def test_built_fork_round_trip(self, tmp_vault: Path) -> None:
+        self._write_fork(tmp_vault, "built-fork")
+        code, out = self._run(
+            tmp_vault, "built-fork", "--built", "--reason", "shipped", "--execute"
+        )
+        assert code == 0, out
+        retired = (tmp_vault / "Forks" / "built-fork.md").read_text(encoding="utf-8")
+        assert "status: superseded" in retired
+        assert "superseded_by" not in retired
+        assert "> Built and shipped on" in retired
+        code, out = self._run(tmp_vault, "built-fork", "--revert", "--execute")
+        assert code == 0, out
+        restored = (tmp_vault / "Forks" / "built-fork.md").read_text(encoding="utf-8")
+        assert "status:" not in restored
+        assert "Built and shipped" not in restored
+
+    def test_built_dry_run_writes_nothing(self, tmp_vault: Path) -> None:
+        self._write_fork(tmp_vault, "built-fork")
+        before = (tmp_vault / "Forks" / "built-fork.md").read_bytes()
+        code, out = self._run(tmp_vault, "built-fork", "--built")
+        assert code == 0, out
+        assert (tmp_vault / "Forks" / "built-fork.md").read_bytes() == before
+
+    def test_built_rejected_for_non_fork(self, tmp_vault: Path) -> None:
+        _write_note(tmp_vault, "plain-note")
+        code, out = self._run(tmp_vault, "plain-note", "--built", "--execute")
+        assert code == 2
+        assert "--built applies only to fork notes" in out
+
+    def test_built_rejected_when_superseded_by_present(self, tmp_vault: Path) -> None:
+        self._write_fork(tmp_vault, "replaced-fork")
+        self._write_fork(tmp_vault, "other-note")
+        code, out = self._run(
+            tmp_vault,
+            "replaced-fork",
+            "other-note",
+            "--reason",
+            "replaced",
+            "--execute",
+        )
+        assert code == 0, out
+        code, out = self._run(tmp_vault, "replaced-fork", "--built", "--execute")
+        assert code == 2
+        assert "use plain supersession" in out
+
+    def test_built_commit_subject_names_retirement(self, tmp_vault: Path) -> None:
+        import subprocess as sp
+
+        self._write_fork(tmp_vault, "built-fork")
+        sp.run(["git", "init", "-q"], cwd=tmp_vault, check=True)
+        sp.run(
+            ["git", "config", "user.email", "test@example.invalid"],
+            cwd=tmp_vault,
+            check=True,
+        )
+        sp.run(["git", "config", "user.name", "t"], cwd=tmp_vault, check=True)
+        code, out = self._run(
+            tmp_vault, "built-fork", "--built", "--reason", "shipped", "--execute"
+        )
+        assert code == 0, out
+        log = sp.run(
+            ["git", "log", "--format=%s"],
+            cwd=tmp_vault,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+        assert "docs(vault): retire built-fork as built" in log
+        assert not any(" by None" in subject for subject in log)
 
 
 class TestConflictsResolution:

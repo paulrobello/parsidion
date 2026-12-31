@@ -244,6 +244,10 @@ def validate_status_fields(fields: dict[str, object]) -> list[str]:
     *resolution* (the target note existing) is checked by the doctor rule,
     not here — this function sees frontmatter only.
 
+    One exemption: a ``type: fork`` note may carry ``status: superseded``
+    with no ``superseded_by`` — a fork whose idea shipped has no replacement
+    note; ``vault-supersede --built`` writes that disposition.
+
     Returns an empty list when the pair is consistent.
     """
     errors: list[str] = []
@@ -267,7 +271,7 @@ def validate_status_fields(fields: dict[str, object]) -> list[str]:
 
     if status == STATUS_SUPERSEDED:
         entries = _superseded_by_entries(superseded_by)
-        if not entries:
+        if not entries and fields.get("type") != "fork":
             errors.append(
                 "status: superseded requires at least one superseded_by wikilink"
             )
