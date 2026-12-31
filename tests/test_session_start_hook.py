@@ -642,6 +642,33 @@ class TestBuildForksSection:
         assert "Fork Old" not in result
         assert "(2 open)" in result
 
+    def test_excludes_built_fork_without_replacement(self, tmp_path: Path) -> None:
+        """A fork retired as built (superseded, no superseded_by) is not listed."""
+        vault = self._vault_with_forks(tmp_path)
+        conn = _make_note_index(vault)
+        note = vault / "Forks" / "fork-built.md"
+        note.write_text("# Fork Built\n", encoding="utf-8")
+        _index_row(
+            conn,
+            stem="fork-built",
+            path=note,
+            folder="Forks",
+            note_type="fork",
+            title="Fork Built",
+            project="proj",
+            mtime=7000.0,
+        )
+        conn.execute(
+            "UPDATE note_index SET status='superseded' WHERE stem='fork-built'"
+        )
+        conn.commit()
+        conn.close()
+        snapshot = vault_index.load_session_index_snapshot(vault=vault)
+        assert snapshot is not None
+        result = session_start_hook._build_forks_section("proj", snapshot)
+        assert "Fork Built" not in result
+        assert "(2 open)" in result
+
     def test_returns_empty_without_snapshot(self, tmp_path: Path) -> None:
         assert session_start_hook._build_forks_section("proj", None) == ""
 
@@ -1936,6 +1963,27 @@ class TestSessionIndexSnapshot:
 
         assert context
         assert reads["n"] == 1, f"note_index read {reads['n']} times, expected 1"
+
+
+class TestUnusableVaultDegradation:
+    """Card 01a2bee57: an unavailable vault must not crash the session-start hook."""
+
+    def test_build_session_context_unusable_vault_does_not_crash(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The 2026-12-28 crash: root exists but is not a usable directory."""
+        root = tmp_path / "vault"
+        root.write_text("not a vault", encoding="utf-8")
+        _use_vault(monkeypatch, root, tmp_path)
+        monkeypatch.setattr(
+            session_start_hook, "_run_semantic_search", lambda *a, **k: []
+        )
+        context, count = session_start_hook.build_session_context(
+            str(tmp_path), max_chars=4000
+        )
+        assert isinstance(context, str)
+        assert "Vault unavailable" in context
+        assert count == 0
 
 
 class TestPostCompactSnapshotReinjection:

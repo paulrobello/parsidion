@@ -185,3 +185,55 @@ def test_scalar_taxonomy_section_falls_back_to_builtins(tmp_vault: Path) -> None
     tax = resolve_taxonomy(tmp_vault)
     assert tax.folders == list(VAULT_DIRS)
     ensure_vault_dirs(tmp_vault)
+
+
+def test_ensure_vault_dirs_preserves_existing_vault(tmp_vault: Path) -> None:
+    from parsidion.core.vault_fs import ensure_vault_dirs
+
+    ensure_vault_dirs(tmp_vault)
+    note = tmp_vault / "Patterns" / "keep.md"
+    note.parent.mkdir(exist_ok=True)
+    note.write_text("preserved", encoding="utf-8")
+    ensure_vault_dirs(tmp_vault)
+    assert note.read_text(encoding="utf-8") == "preserved"
+    assert _top_dirs(tmp_vault) == set(VAULT_DIRS)
+
+
+def test_ensure_vault_dirs_file_root_raises_config_error(tmp_path: Path) -> None:
+    from parsidion.core.vault_fs import ensure_vault_dirs
+    from parsidion.core.vault_path import VaultConfigError
+
+    root = tmp_path / "notavault"
+    root.write_text("not a vault", encoding="utf-8")
+    with pytest.raises(VaultConfigError, match="not a directory"):
+        ensure_vault_dirs(root)
+
+
+def test_ensure_vault_dirs_broken_symlink_root_raises_config_error(
+    tmp_path: Path,
+) -> None:
+    from parsidion.core.vault_fs import ensure_vault_dirs
+    from parsidion.core.vault_path import VaultConfigError
+
+    root = tmp_path / "linkvault"
+    root.symlink_to(tmp_path / "missing-target")
+    with pytest.raises(VaultConfigError, match="not a directory"):
+        ensure_vault_dirs(root)
+
+
+def test_ensure_vault_dirs_survives_eexist_with_usable_root(
+    tmp_vault: Path, monkeypatch
+) -> None:
+    """A FileExistsError on a root that IS a usable directory must not escape."""
+    from parsidion.core.vault_fs import ensure_vault_dirs
+
+    real_mkdir = Path.mkdir
+
+    def flaky_mkdir(path, *args, **kwargs):
+        if path == tmp_vault:
+            raise FileExistsError(17, "File exists", str(path))
+        return real_mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", flaky_mkdir)
+    ensure_vault_dirs(tmp_vault)
+    assert (tmp_vault / "Daily").is_dir()

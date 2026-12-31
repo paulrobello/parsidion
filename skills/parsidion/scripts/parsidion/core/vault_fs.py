@@ -31,6 +31,7 @@ from .vault_path import (
     resolve_templates_dir,
     secure_log_dir,
     VAULT_DIRS,
+    VaultConfigError,
 )
 
 __all__: list[str] = [
@@ -1320,7 +1321,20 @@ def ensure_vault_dirs(vault: Path | None = None) -> None:
         vault: Optional vault path. Defaults to resolve_vault().
     """
     vault = vault or resolve_vault()
-    vault.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        vault.mkdir(parents=True, exist_ok=True, mode=0o700)
+    except FileExistsError:
+        # pathlib swallows EEXIST only when is_dir() already agreed at its own
+        # re-check, so this escapes when the root is present but not a usable
+        # directory: a regular file, a broken symlink, or a rename window
+        # mid-restore. Re-check here so a window that has since restored the
+        # directory proceeds, and a stable non-directory fails with a clear
+        # error instead of a bare FileExistsError.
+        if not vault.is_dir():
+            raise VaultConfigError(
+                f"vault root {vault} exists but is not a directory; "
+                "move it aside or remove it before use"
+            ) from None
     try:
         os.chmod(vault, 0o700)
     except OSError:

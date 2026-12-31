@@ -75,6 +75,7 @@ from parsidion.core.vault_path import (
     get_embeddings_db_path,
     drain_resolution_warnings,
     resolve_vault,
+    VaultConfigError,
 )
 from parsidion.prompt_templates import render
 
@@ -523,8 +524,20 @@ def build_session_context(
     # Resolve vault path from cwd (supports multi-vault)
     vault_path: Path = resolve_vault(cwd=cwd)
 
-    # Ensure vault directories exist and create today's daily note
-    ensure_vault_dirs(vault=vault_path)
+    # Ensure vault directories exist and create today's daily note. Card
+    # 01a2bee57: a root that exists but is not a usable directory (regular
+    # file, broken symlink, rename window) must degrade the hook, not crash
+    # it — the traceback class from 2026-12-28/29.
+    try:
+        ensure_vault_dirs(vault=vault_path)
+    except (VaultConfigError, OSError) as exc:
+        print(
+            f"parsidion: vault setup failed, serving reduced context: {exc}",
+            file=sys.stderr,
+        )
+        vault_ready = False
+    else:
+        vault_ready = True
 
     # PRF-104: one note_index read for the whole invocation. Every DB-backed
     # consumer below (seed queries, graph metadata, the compact index, the
@@ -542,6 +555,18 @@ def build_session_context(
         f"# Vault Context for {project_name} (vault: {vault_label})\n"
         f"**Date:** {today_str}\n\n"
     )
+
+    if not vault_ready:
+        context = _assemble_context(
+            header,
+            "_Vault unavailable: directory setup failed. A non-directory (file "
+            "or broken symlink) is parked at the vault root; resolve it and "
+            "retry._",
+            "",
+            "",
+            "",
+        )
+        return context, 0
 
     # --- Pending queue warning (#3) ---
     pending_notice = _build_pending_notice(vault_path)
@@ -564,7 +589,8 @@ def build_session_context(
                 project_name, last_seen_ts, vault_path, snapshot=snapshot
             )
         # Update last-seen timestamp for this project
-        save_last_seen(project_name, vault=vault_path)
+        if vault_ready:
+            save_last_seen(project_name, vault=vault_path)
 
     # --- Improvement forks (basemode F4) ---
     # Additive build specs captured by the summarizer surface at session start
@@ -623,7 +649,7 @@ def build_session_context(
 
     # Standard behaviour: project notes + recent notes + today's daily note
     daily_path: Path = today_daily_path(vault=vault_path)
-    if not daily_path.exists():
+    if vault_ready and not daily_path.exists():
         # Create daily note if missing
         ensure_vault_dirs(vault=vault_path)
         from datetime import date as _date
