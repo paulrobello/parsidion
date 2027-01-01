@@ -145,11 +145,16 @@ export function VaultStats({ vault, totalNotes }: Props) {
   }, [healthUrl, q])
 
   // Mount / vault-change: detect an in-progress run, then baseline pending poll.
+  // The initial loads run inside an async continuation so no setState fires
+  // synchronously within the effect (react-hooks/set-state-in-effect);
+  // fetchHealth's sync loading flag is fine from the click handler.
   useEffect(() => {
     mountedRef.current = true
-    void fetchStatus()
-    fetchPending()
-    void fetchHealth()
+    void (async () => {
+      await fetchStatus()
+      void fetchHealth()
+      fetchPending()
+    })()
     const interval = setInterval(fetchPending, POLL_MS)
     const onVisible = () => {
       if (document.hidden) return

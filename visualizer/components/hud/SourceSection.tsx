@@ -22,10 +22,16 @@ export function SourceSection({threshold: thresholdProp, onThresholdChange, grap
   // drag tick (60+ Hz during a drag) freezes the UI for ~150 ms each. The
   // slider updates locally per onChange (responsive), and a 120 ms
   // debounce coalesces rapid-fire changes into a single parent commit.
-  // The local value syncs from the prop when the parent's value changes
-  // for any other reason (e.g. reset).
+  // The local value re-syncs from the prop when the parent's committed
+  // value changes for any other reason (e.g. reset), via the React
+  // render-time adjustment pattern — the effect form of this sync is
+  // rejected by react-hooks/set-state-in-effect.
   const [thresholdLocal, setThresholdLocal] = useState(thresholdProp)
-  useEffect(() => { setThresholdLocal(thresholdProp) }, [thresholdProp])
+  const [prevThresholdProp, setPrevThresholdProp] = useState(thresholdProp)
+  if (prevThresholdProp !== thresholdProp) {
+    setPrevThresholdProp(thresholdProp)
+    setThresholdLocal(thresholdProp)
+  }
   const thresholdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => {
     if (thresholdTimerRef.current !== null) clearTimeout(thresholdTimerRef.current)

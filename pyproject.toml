@@ -10,7 +10,7 @@ dependencies = []
 
 [project.optional-dependencies]
 search = [
-    "fastembed>=0.9.1,<1.0",
+    "fastembed>=0.10.1,<1.0",
     "sqlite-vec>=0.1.9,<1.0",
     "pillow>=13.0.0",
 ]
@@ -20,8 +20,8 @@ tools = [
 ]
 eval = [
     "rich>=15.0.0",
-    "pyyaml>=6.0.4",
-    "fastembed>=0.9.1,<1.0",
+    "pyyaml>=6.0.5",
+    "fastembed>=0.10.1,<1.0",
     "sqlite-vec>=0.1.9,<1.0",
     "pillow>=13.0.0",
 ]
