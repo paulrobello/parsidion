@@ -1,4 +1,8 @@
 default_stages: [pre-commit, pre-push]
+# ARC-014: the pyright hook is pre-push-only, so a plain `pre-commit install`
+# must install both stages or a docs-following clone never type-checks before
+# a push. default_install_hook_types makes that one command do it.
+default_install_hook_types: [pre-commit, pre-push]
 default_language_version:
     python: python3.13
 fail_fast: false
